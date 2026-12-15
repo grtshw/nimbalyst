@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the iOS and Android apps, a session that belongs to an orchestrated effort with a synced run sheet has an Overview entry in its menu. It opens the run sheet with its steps, findings, ship state and questions; a question can be answered there, which syncs back like any other edit to the file, and nothing else in the sheet can be changed from the phone
 - Settings > Gemini and Gemini chats offer to install the Antigravity CLI, opening a terminal with Google's install command ready to run, and to sign in with `agy login`
 - Kimi Code (alpha) as a coding agent, using your existing Kimi Code CLI login, with its model picker, tool approvals, context usage and edited-file tracking.
+- The Agent right panel has a Terminal option: a shell for the active session in its worktree or project folder. Each session keeps its own terminal, and deleting a session closes it.
 
 ### Changed
 <!-- Changes to existing functionality go here -->
