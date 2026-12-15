@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings > Gemini and Gemini chats offer to install the Antigravity CLI, opening a terminal with Google's install command ready to run, and to sign in with `agy login`
 - Kimi Code (alpha) as a coding agent, using your existing Kimi Code CLI login, with its model picker, tool approvals, context usage and edited-file tracking.
 - The Agent right panel has a Terminal option: a shell for the active session in its worktree or project folder. Each session keeps its own terminal, and deleting a session closes it.
+- Themes can set the terminal's font, size, weight, line height and letter spacing, so the terminal can match the rest of a theme.
 
 ### Changed
 <!-- Changes to existing functionality go here -->
