@@ -33,6 +33,7 @@ import { OpenCodePanel } from '../GlobalSettings/panels/OpenCodePanel';
 import { CopilotCLIPanel } from '../GlobalSettings/panels/CopilotCLIPanel';
 
 import { GrokBuildPanel } from '../GlobalSettings/panels/GrokBuildPanel';
+import { KimiCodePanel } from '../GlobalSettings/panels/KimiCodePanel';
 import { CursorAgentPanel } from '../GlobalSettings/panels/CursorAgentPanel';
 import { GeminiPanel } from '../GlobalSettings/panels/GeminiPanel';
 import { LMStudioPanel } from '../GlobalSettings/panels/LMStudioPanel';
@@ -98,6 +99,7 @@ const CLI_CATALOG_PROVIDERS = new Set<string>([
   'opencode',
   'copilot-cli',
   'grok-build',
+  'kimi-code',
   'cursor-agent',
 ]);
 
@@ -1002,6 +1004,12 @@ export function SettingsView({
           'grok-build',
           'Grok Build',
           <GrokBuildPanel config={commonProps.config} onToggle={commonProps.onToggle} />,
+        );
+      case 'kimi-code':
+        return wrapWithOverride(
+          'kimi-code',
+          'Kimi Code',
+          <KimiCodePanel config={commonProps.config} onToggle={commonProps.onToggle} />,
         );
       case 'cursor-agent':
         return wrapWithOverride(

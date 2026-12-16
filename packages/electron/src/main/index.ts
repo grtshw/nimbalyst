@@ -257,6 +257,7 @@ import {
   OpenCodeProvider,
   CopilotCLIProvider,
   GrokBuildProvider,
+  KimiCodeProvider,
   CursorAgentProvider,
   GeminiCodingAgentProvider,
   configureOpenCodeModelCatalog,
@@ -2170,6 +2171,9 @@ app.whenReady().then(ownerOnly('app initialisation', async () => {
     GrokBuildProvider.setMCPConfigLoader(
         (workspacePath?: string) => loadEnabledMcpServersFor(MCP_PROVIDER_IDS.GROK, 'Grok', workspacePath),
     );
+    KimiCodeProvider.setMCPConfigLoader(
+        (workspacePath?: string) => loadEnabledMcpServersFor(MCP_PROVIDER_IDS.KIMI, 'Kimi', workspacePath),
+    );
     CursorAgentProvider.setMCPConfigLoader(
         (workspacePath?: string) => syncHeadlessAgentMcpConfig('cursor-agent', MCP_PROVIDER_IDS.CURSOR, 'Cursor', workspacePath),
     );
@@ -2258,6 +2262,7 @@ app.whenReady().then(ownerOnly('app initialisation', async () => {
     OpenCodeProvider.setShellEnvironmentLoader(() => getShellEnvironment());
     CopilotCLIProvider.setShellEnvironmentLoader(() => getShellEnvironment());
     GrokBuildProvider.setShellEnvironmentLoader(() => getShellEnvironment());
+    KimiCodeProvider.setShellEnvironmentLoader(() => getShellEnvironment());
     CursorAgentProvider.setShellEnvironmentLoader(() => getShellEnvironment());
 
     // Inject enhanced PATH loader so agents can access system tools
@@ -2271,6 +2276,7 @@ app.whenReady().then(ownerOnly('app initialisation', async () => {
     OpenCodeProvider.setEnhancedPathLoader(() => getEnhancedPath());
     CopilotCLIProvider.setEnhancedPathLoader(() => getEnhancedPath());
     GrokBuildProvider.setEnhancedPathLoader(() => getEnhancedPath());
+    KimiCodeProvider.setEnhancedPathLoader(() => getEnhancedPath());
     CursorAgentProvider.setEnhancedPathLoader(() => getEnhancedPath());
 
     GeminiCodingAgentProvider.configureCli(
@@ -2541,6 +2547,7 @@ app.whenReady().then(ownerOnly('app initialisation', async () => {
       OpenCodeProvider.setSecurityLogger(securityLogger);
       OpenAICodexACPProvider.setSecurityLogger(securityLogger);
       GrokBuildProvider.setSecurityLogger(securityLogger);
+      KimiCodeProvider.setSecurityLogger(securityLogger);
       CursorAgentProvider.setSecurityLogger(securityLogger);
     }
 
@@ -2569,6 +2576,10 @@ app.whenReady().then(ownerOnly('app initialisation', async () => {
     GrokBuildProvider.setPermissionPatternSaver(patternSaver);
     GrokBuildProvider.setPermissionPatternChecker(patternChecker);
     GrokBuildProvider.setTrustChecker(trustChecker);
+
+    KimiCodeProvider.setPermissionPatternSaver(patternSaver);
+    KimiCodeProvider.setPermissionPatternChecker(patternChecker);
+    KimiCodeProvider.setTrustChecker(trustChecker);
 
     // Grok's native `ask_user_question` tool reaches the user through the
     // ordinary AskUserQuestion widget. Without a handler the ACP request

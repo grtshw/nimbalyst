@@ -54,6 +54,7 @@ export function buildEnabledProviders(
     'opencode': { enabled: s['opencode']?.enabled === true, ...lists(s['opencode']) },
     'copilot-cli': { enabled: s['copilot-cli']?.enabled === true, ...lists(s['copilot-cli']) },
     'grok-build': { enabled: resolveProviderEnabled('grok-build', s['grok-build']), ...lists(s['grok-build']) },
+    'kimi-code': { enabled: resolveProviderEnabled('kimi-code', s['kimi-code']), ...lists(s['kimi-code']) },
     'cursor-agent': { enabled: resolveProviderEnabled('cursor-agent', s['cursor-agent']), ...lists(s['cursor-agent']) },
     'antigravity-gemini-agent': {
       enabled: resolveProviderEnabled('antigravity-gemini-agent', s['antigravity-gemini-agent']),

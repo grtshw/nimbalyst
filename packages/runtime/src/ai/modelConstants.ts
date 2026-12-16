@@ -600,6 +600,10 @@ export const DEFAULT_MODELS = {
   // list is what hid newly released models in NIM-1486. These are only the
   // fallbacks used when the CLI cannot be reached.
   'grok-build': 'grok-build:grok-4.6',
+  // Kimi's catalog comes from the `model` config option on ACP `session/new`.
+  // `default` leaves the CLI on its own `default_model`, so a retired model
+  // id never gets baked in here.
+  'kimi-code': 'kimi-code:default',
   'cursor-agent': 'cursor-agent:auto',
 };
 

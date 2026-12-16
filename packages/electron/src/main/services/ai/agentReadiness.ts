@@ -48,11 +48,12 @@ export const AGENT_READINESS_ORDER: readonly AgentReadinessId[] = [
   'opencode',
   'copilot-cli',
   'grok-build',
+  'kimi-code',
   'cursor-agent',
   'antigravity-gemini-agent',
 ];
 
-const HEADLESS_AGENTS: readonly HeadlessAgentId[] = ['grok-build', 'cursor-agent', 'antigravity-gemini-agent'];
+const HEADLESS_AGENTS: readonly HeadlessAgentId[] = ['grok-build', 'kimi-code', 'cursor-agent', 'antigravity-gemini-agent'];
 
 /** Timeout for `claude auth status`. A slower answer is 'unknown'. */
 export const CLAUDE_AUTH_STATUS_TIMEOUT_MS = 10_000;

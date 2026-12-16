@@ -23,6 +23,7 @@ import type {
   PromptResponse,
   RequestPermissionRequest,
   RequestPermissionResponse,
+  SessionConfigOption,
   SessionModelState,
   SessionNotification,
   ToolCallUpdate,
@@ -51,7 +52,7 @@ const PLATFORM = 'grok-build-acp';
 const DEFAULT_ARGS = ['agent', 'stdio'];
 const STDERR_TAIL_LIMIT = 64 * 1024;
 
-type ACPClientConnection = InstanceType<typeof ClientSideConnection>;
+export type ACPClientConnection = InstanceType<typeof ClientSideConnection>;
 
 export interface GrokACPPermissionDecision {
   decision: 'allow' | 'deny';
@@ -138,12 +139,27 @@ interface GrokSessionRaw extends Record<string, unknown> {
  * agent holds, so the delivered numbers reported to the host must come from
  * here rather than from the freshly resolved options.
  */
-interface GrokSessionState {
+export interface GrokSessionState {
   deliveredMcpServerCount: number;
   models: SessionModelState | null;
+  /**
+   * ACP's newer `configOptions` (category `model`, `mode`, ...). Grok selects
+   * its model through `models`; agents such as Kimi Code publish the model
+   * choice only here.
+   */
+  configOptions?: SessionConfigOption[] | null;
 }
 
-interface ActiveTurnState {
+/** The tool identity a permission request is reported and decided under. */
+export interface ACPPermissionTool {
+  /** The agent's own spelling, used for permission patterns. */
+  providerToolName: string;
+  /** The host vocabulary (`Bash`, `Edit`, ...) the permission UI shows. */
+  toolName: string;
+  toolInput: unknown;
+}
+
+export interface ActiveTurnState {
   sessionId: string;
   nimbalystSessionId?: string;
   workspacePath: string;
@@ -152,7 +168,7 @@ interface ActiveTurnState {
   queue: AsyncEventQueue<ProtocolEvent>;
 }
 
-class AsyncEventQueue<T> {
+export class AsyncEventQueue<T> {
   private readonly items: T[] = [];
   private readonly waiters: Array<(result: IteratorResult<T>) => void> = [];
   private done = false;
@@ -186,8 +202,18 @@ class AsyncEventQueue<T> {
   }
 }
 
+/**
+ * ACP v1 client for `grok agent stdio`.
+ *
+ * Everything that is not Grok-specific here is plain ACP, so other ACP agents
+ * (`KimiACPProtocol`) extend this class and override the protected hooks:
+ * update mapping, permission tool naming, model selection, the completion
+ * event, and error wording. Grok's behaviour is the default for each hook.
+ */
 export class GrokACPProtocol implements AgentProtocol {
-  readonly platform = PLATFORM;
+  readonly platform: string = PLATFORM;
+  /** Product name used in error messages. */
+  protected readonly agentLabel: string = 'Grok';
 
   private readonly spawnProcess: typeof spawn;
   private readonly commandWasInjected: boolean;
@@ -197,14 +223,14 @@ export class GrokACPProtocol implements AgentProtocol {
   private readonly onPermissionRequest?: GrokACPProtocolDeps['onPermissionRequest'];
   private onAskUserQuestion?: GrokAskUserQuestionHandler;
 
-  private childProcess: ChildProcessWithoutNullStreams | null = null;
-  private connection: ACPClientConnection | null = null;
+  protected childProcess: ChildProcessWithoutNullStreams | null = null;
+  protected connection: ACPClientConnection | null = null;
   private initializationPromise: Promise<void> | null = null;
   private initializeMeta: Record<string, unknown> | null = null;
   private processExitError: Error | null = null;
   private destroying = false;
-  private readonly sessionStates = new Map<string, GrokSessionState>();
-  private readonly activeTurns = new Map<string, ActiveTurnState>();
+  protected readonly sessionStates = new Map<string, GrokSessionState>();
+  protected readonly activeTurns = new Map<string, ActiveTurnState>();
 
   constructor(deps?: GrokACPProtocolDeps) {
     this.spawnProcess = deps?.spawnProcess ?? spawn;
@@ -216,8 +242,12 @@ export class GrokACPProtocol implements AgentProtocol {
     this.onAskUserQuestion = deps?.onAskUserQuestion;
   }
 
-  setGrokPath(executablePath: string): void {
+  setExecutablePath(executablePath: string): void {
     if (!this.commandWasInjected) this.command = executablePath;
+  }
+
+  setGrokPath(executablePath: string): void {
+    this.setExecutablePath(executablePath);
   }
 
   setProcessEnv(env: Record<string, string> | null): void {
@@ -239,12 +269,13 @@ export class GrokACPProtocol implements AgentProtocol {
         mcpServers,
       });
     } catch (error) {
-      throw new Error(`Failed to create Grok ACP session: ${this.formatError(error)}`);
+      throw new Error(`Failed to create ${this.agentLabel} ACP session: ${this.formatError(error)}`);
     }
 
     const state: GrokSessionState = {
       deliveredMcpServerCount: mcpServers.length,
       models: result.models ?? null,
+      configOptions: result.configOptions ?? null,
     };
     this.sessionStates.set(result.sessionId, state);
     const appliedModel = await this.applySessionModel(result.sessionId, options.model, state);
@@ -269,12 +300,13 @@ export class GrokACPProtocol implements AgentProtocol {
         // Never mint a replacement here. The caller persisted this provider id,
         // and silently replacing it would orphan the existing Grok history.
         throw new Error(
-          `Failed to load persisted Grok session "${sessionId}": ${this.formatError(error)}`,
+          `Failed to load persisted ${this.agentLabel} session "${sessionId}": ${this.formatError(error)}`,
         );
       }
       state = {
         deliveredMcpServerCount: mcpServers.length,
         models: result?.models ?? null,
+        configOptions: result?.configOptions ?? null,
       };
       this.sessionStates.set(sessionId, state);
     }
@@ -299,7 +331,7 @@ export class GrokACPProtocol implements AgentProtocol {
    * Returns the model Grok is actually on, so the host reports what ran rather
    * than what was asked for.
    */
-  private async applySessionModel(
+  protected async applySessionModel(
     sessionId: string,
     requestedModel: string | undefined,
     state: GrokSessionState,
@@ -335,7 +367,7 @@ export class GrokACPProtocol implements AgentProtocol {
     const raw = session.raw as GrokSessionRaw | undefined;
     const workspacePath = raw?.workspacePath;
     if (!workspacePath) {
-      yield { type: 'error', error: 'Grok ACP session is missing its workspace path.' };
+      yield { type: 'error', error: `${this.agentLabel} ACP session is missing its workspace path.` };
       return;
     }
 
@@ -374,16 +406,7 @@ export class GrokACPProtocol implements AgentProtocol {
           },
         });
 
-        const usage = normalizeGrokAcpUsage(response);
-        queue.push({
-          type: 'complete',
-          content: '',
-          ...(usage ? { usage } : {}),
-          metadata: {
-            stopReason: response.stopReason,
-            ...(response._meta ? { grokMeta: response._meta } : {}),
-          },
-        });
+        queue.push(await this.buildCompleteEvent(session.id, response));
       } catch (error) {
         if (!signal.aborted) {
           queue.push({ type: 'error', error: this.formatError(error) });
@@ -404,6 +427,23 @@ export class GrokACPProtocol implements AgentProtocol {
     } finally {
       await promptTask;
     }
+  }
+
+  /** The turn's final event, built once the prompt request resolves. */
+  protected async buildCompleteEvent(
+    _sessionId: string,
+    response: PromptResponse,
+  ): Promise<ProtocolEvent> {
+    const usage = normalizeGrokAcpUsage(response);
+    return {
+      type: 'complete',
+      content: '',
+      ...(usage ? { usage } : {}),
+      metadata: {
+        stopReason: response.stopReason,
+        ...(response._meta ? { grokMeta: response._meta } : {}),
+      },
+    };
   }
 
   abortSession(session: ProtocolSession): void {
@@ -436,7 +476,7 @@ export class GrokACPProtocol implements AgentProtocol {
   ): ProtocolSession {
     return {
       id: sessionId,
-      platform: PLATFORM,
+      platform: this.platform,
       deliveredMcpServerCount: state.deliveredMcpServerCount,
       ...(appliedModel ? { appliedModel } : {}),
       raw: {
@@ -454,7 +494,7 @@ export class GrokACPProtocol implements AgentProtocol {
     }
     await this.initializationPromise;
     if (!this.connection) {
-      throw new Error('Failed to initialize Grok ACP connection');
+      throw new Error(`Failed to initialize ${this.agentLabel} ACP connection`);
     }
     return this.connection;
   }
@@ -484,8 +524,8 @@ export class GrokACPProtocol implements AgentProtocol {
     });
     child.once('exit', (code, signal) => {
       const exitReason = code !== null
-        ? `Grok ACP process exited with code ${code}`
-        : `Grok ACP process exited with signal ${signal ?? 'unknown'}`;
+        ? `${this.agentLabel} ACP process exited with code ${code}`
+        : `${this.agentLabel} ACP process exited with signal ${signal ?? 'unknown'}`;
       this.processExitError = new Error(
         stderrTail.trim() ? `${exitReason}\nstderr: ${stderrTail.trim()}` : exitReason,
       );
@@ -538,11 +578,11 @@ export class GrokACPProtocol implements AgentProtocol {
     } catch (error) {
       const detail = this.formatError(this.processExitError ?? error);
       this.destroy();
-      throw new Error(`Failed to initialize Grok ACP agent "${this.command}": ${detail}`);
+      throw new Error(`Failed to initialize ${this.agentLabel} ACP agent "${this.command}": ${detail}`);
     }
   }
 
-  private handleSessionUpdate(params: SessionNotification): void {
+  protected handleSessionUpdate(params: SessionNotification): void {
     const turn = this.activeTurns.get(params.sessionId);
     if (!turn) return;
 
@@ -571,8 +611,7 @@ export class GrokACPProtocol implements AgentProtocol {
     params: RequestPermissionRequest,
   ): Promise<RequestPermissionResponse> {
     const turn = this.activeTurns.get(params.sessionId);
-    const providerToolName = deriveGrokProviderToolName(params.toolCall);
-    const toolName = deriveHostToolName(providerToolName, params.toolCall.kind);
+    const { providerToolName, toolName, toolInput } = this.describePermissionTool(params, turn);
 
     turn?.queue.push({
       type: 'raw_event',
@@ -589,7 +628,7 @@ export class GrokACPProtocol implements AgentProtocol {
       toolCall: {
         id: params.toolCall.toolCallId,
         name: toolName,
-        arguments: normalizeArguments(params.toolCall.rawInput),
+        arguments: normalizeArguments(toolInput),
       },
       metadata: {
         rawEvent: {
@@ -614,7 +653,7 @@ export class GrokACPProtocol implements AgentProtocol {
       providerToolName,
       toolTitle: params.toolCall.title ?? toolName,
       toolKind: params.toolCall.kind,
-      toolInput: params.toolCall.rawInput,
+      toolInput,
       toolCall: params.toolCall,
       options: params.options,
       signal: turn.signal,
@@ -623,6 +662,22 @@ export class GrokACPProtocol implements AgentProtocol {
     return selected
       ? { outcome: { outcome: 'selected', optionId: selected.optionId } }
       : { outcome: { outcome: 'cancelled' } };
+  }
+
+  /**
+   * Name the tool a permission request is for. Grok declares its own tool name
+   * in `_meta['x.ai/tool']` and always sends `rawInput`.
+   */
+  protected describePermissionTool(
+    params: RequestPermissionRequest,
+    _turn: ActiveTurnState | undefined,
+  ): ACPPermissionTool {
+    const providerToolName = deriveGrokProviderToolName(params.toolCall);
+    return {
+      providerToolName,
+      toolName: deriveHostToolName(providerToolName, params.toolCall.kind),
+      toolInput: params.toolCall.rawInput,
+    };
   }
 
   private async handleExtensionMethod(
@@ -707,7 +762,7 @@ export class GrokACPProtocol implements AgentProtocol {
     }
   }
 
-  private formatError(error: unknown): string {
+  protected formatError(error: unknown): string {
     const message = error instanceof Error ? error.message : String(error);
     if (isMissingAgentStdioSubcommand(message)) {
       return 'This version of the Grok CLI does not support `grok agent stdio`, '
@@ -776,7 +831,7 @@ function deriveGrokProviderToolName(toolCall: ToolCallUpdate): string {
   return toolCall.title?.trim() || toolCall.kind || 'unknown';
 }
 
-function deriveHostToolName(providerToolName: string, kind?: string | null): string {
+export function deriveHostToolName(providerToolName: string, kind?: string | null): string {
   switch (providerToolName) {
     case 'run_terminal_command':
       return 'Bash';
@@ -801,7 +856,7 @@ function deriveHostToolName(providerToolName: string, kind?: string | null): str
   }
 }
 
-function normalizeArguments(rawInput: unknown): Record<string, unknown> | undefined {
+export function normalizeArguments(rawInput: unknown): Record<string, unknown> | undefined {
   if (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) {
     return rawInput as Record<string, unknown>;
   }

@@ -125,6 +125,11 @@ export const BUILTIN_FILE_CHANGE_FIDELITY: Readonly<Record<AIProviderType, FileC
     // the watcher off would make deleted files disappear from the sidebar.
     'grok-build': 'tool-args',
 
+    // Kimi's `Write` and `Edit` name their file; `KimiACPProtocol` adds an
+    // absolute `file_path`. Deletes and moves are `Bash` commands, so the
+    // watcher stays on for the same reason as Grok.
+    'kimi-code': 'tool-args',
+
     // `editToolCall.result.success` carries `path`, a unified `diffString`,
     // and `beforeFullFileContent`/`afterFullFileContent` — an authoritative
     // pre-edit baseline, which is more than the snapshot cache can infer. A
@@ -171,6 +176,7 @@ export const PROVIDER_EDIT_TOOL_NAMES: Readonly<Record<AIProviderType, readonly 
     // Grok's only file-writing tools. Deletes and moves go through
     // `run_terminal_command` and are the watcher's problem.
     'grok-build': Object.freeze(['search_replace', 'write']),
+    'kimi-code': Object.freeze(['Write', 'Edit']),
 
     // Cursor drives its baseline from `beforeFullFileContent` in the tool
     // result, so it needs no disk-snapshot tag.

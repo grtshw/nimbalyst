@@ -1372,6 +1372,7 @@ const defaultProviders: Record<string, ProviderConfig> = {
   opencode: { enabled: false, testStatus: 'idle', installStatus: 'not-installed' },
   'copilot-cli': { enabled: false, testStatus: 'idle', installStatus: 'not-installed' },
   'grok-build': { enabled: false, testStatus: 'idle', installStatus: 'not-installed' },
+  'kimi-code': { enabled: false, testStatus: 'idle', installStatus: 'not-installed' },
   'cursor-agent': { enabled: false, testStatus: 'idle', installStatus: 'not-installed' },
   'antigravity-gemini-agent': { enabled: false, testStatus: 'idle', installStatus: 'not-installed' },
   lmstudio: { enabled: false, baseUrl: 'http://127.0.0.1:8234', testStatus: 'idle' },

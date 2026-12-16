@@ -16,6 +16,7 @@ export type AgentReadinessId =
   | 'opencode'
   | 'copilot-cli'
   | 'grok-build'
+  | 'kimi-code'
   | 'cursor-agent'
   | 'antigravity-gemini-agent';
 
@@ -88,6 +89,7 @@ export const AGENT_READINESS_LABELS: Readonly<Record<AgentReadinessId, string>> 
   opencode: 'OpenCode',
   'copilot-cli': 'GitHub Copilot',
   'grok-build': 'Grok Build',
+  'kimi-code': 'Kimi Code',
   'cursor-agent': 'Cursor Agent',
   'antigravity-gemini-agent': 'Gemini',
 });

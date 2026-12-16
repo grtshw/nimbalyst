@@ -32,7 +32,7 @@ import * as path from 'path';
 import { GeminiCodingAgentProvider } from '@nimbalyst/runtime/ai/server/providers/GeminiCodingAgentProvider';
 import { scrubProviderApiKeys } from '@nimbalyst/runtime/ai/server/providerApiKeyScrub';
 
-export type HeadlessAgentId = 'grok-build' | 'cursor-agent' | 'antigravity-gemini-agent';
+export type HeadlessAgentId = 'grok-build' | 'kimi-code' | 'cursor-agent' | 'antigravity-gemini-agent';
 
 /**
  * A CLI on the user's PATH whose sign-in state can be asked for directly.
@@ -75,6 +75,15 @@ const PROBE_SPECS: Readonly<Record<HeadlessAgentId, AgentProbeSpec>> = Object.fr
     homeRelativeInstallPaths: ['.grok/bin/grok', '.local/bin/grok'],
     authArgs: ['models'],
     looksSignedOut: /not authenticated|not logged in|please (?:sign|log) in/i,
+  },
+  // `kimi provider list` prints the configured providers; a signed-out
+  // install has none.
+  'kimi-code': {
+    kind: 'cli' as const,
+    executableName: 'kimi',
+    homeRelativeInstallPaths: ['.kimi-code/bin/kimi', '.local/bin/kimi'],
+    authArgs: ['provider', 'list'],
+    looksSignedOut: /no providers|not logged in|not authenticated|please (?:sign|log) in/i,
   },
   'cursor-agent': {
     kind: 'cli' as const,

@@ -14,6 +14,7 @@ import { OpenAICompatibleProvider } from './providers/OpenAICompatibleProvider';
 import { OpenCodeProvider } from './providers/OpenCodeProvider';
 import { CopilotCLIProvider } from './providers/CopilotCLIProvider';
 import { GrokBuildProvider } from './providers/GrokBuildProvider';
+import { KimiCodeProvider } from './providers/KimiCodeProvider';
 import { CursorAgentProvider } from './providers/CursorAgentProvider';
 import { GeminiCodingAgentProvider } from './providers/GeminiCodingAgentProvider';
 import { ExtensionAgentProvider } from './providers/ExtensionAgentProvider';
@@ -91,6 +92,9 @@ export class ProviderFactory {
         break;
       case 'grok-build':
         provider = new GrokBuildProvider();
+        break;
+      case 'kimi-code':
+        provider = new KimiCodeProvider();
         break;
       case 'cursor-agent':
         provider = new CursorAgentProvider();

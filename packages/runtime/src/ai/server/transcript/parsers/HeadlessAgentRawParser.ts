@@ -37,8 +37,14 @@ import {
   readGrokACPUpdateEnvelope,
 } from '../../protocols/headless/GrokBuildRecordMapper';
 import { mapCursorRecord } from '../../protocols/headless/CursorAgentRecordMapper';
+import {
+  isKimiToolCallRecord,
+  mapKimiAcpSessionUpdate,
+  mapKimiToolCallRecord,
+  readKimiACPUpdateEnvelope,
+} from '../../protocols/headless/KimiCodeRecordMapper';
 
-export type HeadlessAgentKind = 'grok-build' | 'cursor-agent';
+export type HeadlessAgentKind = 'grok-build' | 'kimi-code' | 'cursor-agent';
 
 export type NonRenderingHeadlessAgentRecord =
   | 'textDelta'
@@ -79,6 +85,10 @@ export function classifyNonRenderingHeadlessAgentRecord(
     if (record.type === 'available_commands') return 'availableCommands';
     return null;
   }
+
+  // Kimi rows are never pruned (`rawMessagePrune` has no Kimi source), so
+  // there is nothing to report.
+  if (kind === 'kimi-code') return null;
 
   if (record.type === 'assistant') return 'textDelta';
   if (record.type === 'thinking' && record.subtype === 'delta') return 'reasoningDelta';
@@ -153,12 +163,26 @@ export class HeadlessAgentRawParser implements IRawMessageParser {
       }
     }
 
+    // Kimi rows are ACP envelopes plus the protocol's own tool-call records,
+    // which carry each call's name and input once Kimi has sent them.
+    if (this.kind === 'kimi-code') {
+      if (isKimiToolCallRecord(record)) {
+        return mapKimiToolCallRecord(record).flatMap((event) => projectEvent(event, msg));
+      }
+      const acpUpdate = readKimiACPUpdateEnvelope(record);
+      if (acpUpdate) {
+        return mapKimiAcpSessionUpdate(acpUpdate).flatMap((event) => projectEvent(event, msg));
+      }
+    }
+
     // The turn-final assistant message, stored by the provider in the Codex
     // `item.completed` shape. Text deltas are deliberately not emitted
     // per-chunk: this one message carries the whole response.
     if (record.type === 'item.completed') {
       return parseItemCompleted(record.item, msg);
     }
+
+    if (this.kind === 'kimi-code') return [];
 
     const events = this.kind === 'grok-build'
       // The workspace path only matters for absolutizing tool arguments at

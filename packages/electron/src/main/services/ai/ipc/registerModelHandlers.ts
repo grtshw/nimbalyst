@@ -50,6 +50,7 @@ export function registerModelHandlers(ctx: AIServiceContext): void {
     // "on if their CLI is installed and signed in", so they must go through
     // resolveProviderEnabled rather than reading the flag directly.
     if (resolveProviderEnabled('grok-build', providerSettings['grok-build'])) enabledSet.add('grok-build');
+    if (resolveProviderEnabled('kimi-code', providerSettings['kimi-code'])) enabledSet.add('kimi-code');
     if (resolveProviderEnabled('cursor-agent', providerSettings['cursor-agent'])) enabledSet.add('cursor-agent');
     if (resolveProviderEnabled('antigravity-gemini-agent', providerSettings['antigravity-gemini-agent'])) {
       enabledSet.add('antigravity-gemini-agent');

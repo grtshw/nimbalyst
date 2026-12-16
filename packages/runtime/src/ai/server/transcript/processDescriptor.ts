@@ -264,7 +264,7 @@ export async function processDescriptor(
 
 export function selectRawParser(
   provider: string,
-): 'codex' | 'codex-acp' | 'copilot' | 'claude-code' | 'opencode' | 'voice' | 'grok-build' | 'cursor-agent' | 'gemini-antigravity' {
+): 'codex' | 'codex-acp' | 'copilot' | 'claude-code' | 'opencode' | 'voice' | 'grok-build' | 'kimi-code' | 'cursor-agent' | 'gemini-antigravity' {
   if (provider === 'copilot-cli') {
     return 'copilot';
   }
@@ -279,6 +279,9 @@ export function selectRawParser(
   }
   if (provider === 'grok-build') {
     return 'grok-build';
+  }
+  if (provider === 'kimi-code') {
+    return 'kimi-code';
   }
   if (provider === 'cursor-agent') {
     return 'cursor-agent';

@@ -70,6 +70,7 @@ Thirteen built-in provider lanes, plus any agent an extension contributes. Every
 - OpenAI Codex over ACP (deprecated: cannot be turned on and gets no new sessions; sessions already using it keep working)
 - GitHub Copilot CLI (ACP)
 - Grok Build (ACP)
+- Kimi Code (ACP, alpha)
 - Cursor Agent
 - Gemini via the Antigravity CLI (`agy`): Settings > Gemini and the transcript offer "Install Antigravity CLI", which opens a terminal with Google's install command typed for the user to run (PowerShell on Windows); sign-in status and a Sign in button use `agy login`; the usage meter shows each quota group's weekly and 5-hour remaining limits from `agy usage`, read on demand at most once a minute
 - Gemini coding sessions run only on the Antigravity CLI over ACP, with streamed text and tools, per-action approvals, on-demand discovery and invocation of enabled Nimbalyst, extension, and developer tools, sibling-session spawning and messaging, coordinator sessions and read- or write-scoped child sessions, inline metadata and tracker results, interactive forms and commit proposals, image and document attachments, and conversation resume. Sessions saved or spawned with a former desktop language-server model id run on the CLI at the matching model and effort.

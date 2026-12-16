@@ -37,7 +37,8 @@ it.each([undefined, '/fixture/bin'])('does not mistake inherited API keys for CL
   await refreshHeadlessAgentAvailability(enhancedPath);
   expect(getCachedHeadlessAgentAvailability('cursor-agent').signedIn).toBe(false);
   expect(getCachedHeadlessAgentAvailability('grok-build').signedIn).toBe(false);
-  expect(environments).toHaveLength(2);
+  expect(getCachedHeadlessAgentAvailability('kimi-code').signedIn).toBe(false);
+  expect(environments).toHaveLength(3);
   for (const env of environments) {
     expect(env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     expect(env.HOME).toBe(process.env.HOME);
@@ -61,6 +62,15 @@ describe('decideAvailability', () => {
       authOutput: 'You are not authenticated.\n\nDefault model: grok-4.6',
     })).toMatchObject({ installed: true, signedIn: false });
 
+    // `kimi provider list` exits 0 signed out too (output captured from Kimi Code 2.7.3).
+    expect(decideAvailability('kimi-code', {
+      executablePath: '/Users/fixture/.kimi-code/bin/kimi',
+      authOutput: 'No providers configured.\n',
+    })).toMatchObject({ installed: true, signedIn: false });
+    expect(decideAvailability('kimi-code', {
+      executablePath: '/Users/fixture/.kimi-code/bin/kimi',
+      authOutput: 'managed:kimi-code  type=kimi  models=6  source=oauth\n',
+    })).toMatchObject({ installed: true, signedIn: true });
     expect(decideAvailability('cursor-agent', {
       executablePath: EXE,
       authOutput: ' Not logged in',

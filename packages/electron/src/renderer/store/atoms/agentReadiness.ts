@@ -81,6 +81,7 @@ export function readinessIdForProvider(provider: string | null | undefined): Age
     case 'opencode':
     case 'copilot-cli':
     case 'grok-build':
+    case 'kimi-code':
     case 'cursor-agent':
     case 'antigravity-gemini-agent':
       return provider;

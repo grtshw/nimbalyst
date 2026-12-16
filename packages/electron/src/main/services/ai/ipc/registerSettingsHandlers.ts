@@ -42,7 +42,7 @@ export function registerSettingsHandlers(ctx: AIServiceContext): void {
   safeHandle('ai:getHeadlessAgentAvailability', async () => {
     await refreshHeadlessAgentAvailability();
     const providerSettings = ctx.getNormalizedProviderSettings() as Record<string, any>;
-    const agents: HeadlessAgentId[] = ['grok-build', 'cursor-agent', 'antigravity-gemini-agent'];
+    const agents: HeadlessAgentId[] = ['grok-build', 'kimi-code', 'cursor-agent', 'antigravity-gemini-agent'];
     const result: Record<string, {
       installed: boolean;
       signedIn: boolean;
@@ -266,6 +266,7 @@ export function registerSettingsHandlers(ctx: AIServiceContext): void {
           apiKey = 'not-required';
           break;
         case 'grok-build':
+        case 'kimi-code':
         case 'cursor-agent':
           // CLI login only; no API key to test.
           apiKey = 'not-required';

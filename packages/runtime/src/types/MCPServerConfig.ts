@@ -139,6 +139,7 @@ export const MCP_PROVIDER_IDS = {
   CODEX: 'codex',
   COPILOT: 'copilot',
   GROK: 'grok',
+  KIMI: 'kimi',
   CURSOR: 'cursor',
   GEMINI: 'gemini',
 } as const;
@@ -150,6 +151,7 @@ export const ALL_MCP_PROVIDER_IDS: MCPProviderId[] = [
   MCP_PROVIDER_IDS.CODEX,
   MCP_PROVIDER_IDS.COPILOT,
   MCP_PROVIDER_IDS.GROK,
+  MCP_PROVIDER_IDS.KIMI,
   MCP_PROVIDER_IDS.CURSOR,
   MCP_PROVIDER_IDS.GEMINI,
 ];

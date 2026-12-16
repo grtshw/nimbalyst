@@ -627,7 +627,7 @@ export class TranscriptTransformer {
     if (provider === 'opencode') {
       return new OpenCodeRawParser();
     }
-    if (provider === 'grok-build' || provider === 'cursor-agent') {
+    if (provider === 'grok-build' || provider === 'kimi-code' || provider === 'cursor-agent') {
       return new HeadlessAgentRawParser(provider);
     }
     if (provider === 'antigravity-gemini-agent') {

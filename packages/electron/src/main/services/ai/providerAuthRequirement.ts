@@ -68,6 +68,7 @@ export function resolveProviderAuthRequirement(
     case 'opencode':
     case 'copilot-cli':
     case 'grok-build':
+    case 'kimi-code':
     case 'cursor-agent':
     case 'antigravity-gemini-agent':
       return NEEDS_NO_KEY;

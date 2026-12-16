@@ -61,6 +61,7 @@ type CLITool =
   | 'opencode'
   | 'copilot-cli'
   | 'grok-build'
+  | 'kimi-code'
   | 'cursor-agent'
   | 'antigravity-gemini-agent';
 
@@ -105,6 +106,7 @@ const CLI_INSTALL_STRATEGIES: Record<CLITool, CLIInstallStrategy> = {
     command: 'curl -fsSL https://x.ai/cli/install.sh | bash',
     docsUrl: 'https://docs.x.ai/build/cli/headless-scripting',
   },
+  'kimi-code': { kind: 'npm', package: '@moonshot-ai/kimi-code' },  // binary: kimi
   'cursor-agent': {
     kind: 'script',
     command: 'curl -fsSL https://cursor.com/install | bash',
@@ -135,6 +137,7 @@ const CLI_COMMANDS: Record<CLITool, string> = {
   'opencode': 'opencode',
   'copilot-cli': 'copilot',
   'grok-build': 'grok',
+  'kimi-code': 'kimi',
   'cursor-agent': 'cursor-agent',  // NOT `agent`: both vendors symlink that name
   'antigravity-gemini-agent': 'agy',
 };
@@ -149,6 +152,8 @@ const CLI_COMMANDS: Record<CLITool, string> = {
  */
 const CLI_EXTRA_INSTALL_LOCATIONS: Partial<Record<CLITool, readonly string[]>> = {
   'grok-build': ['.grok/bin/grok', '.local/bin/grok'],
+  // Kimi's self-updating install; npm installs land on PATH.
+  'kimi-code': ['.kimi-code/bin/kimi'],
   'cursor-agent': ['.local/bin/cursor-agent'],
   'antigravity-gemini-agent': ['.local/bin/agy', '.agy/bin/agy', 'AppData/Local/agy/bin/agy.exe'],
 };

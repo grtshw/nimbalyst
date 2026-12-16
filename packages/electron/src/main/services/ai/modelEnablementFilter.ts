@@ -47,6 +47,7 @@ const DEFAULT_ENABLED_PROVIDERS: ReadonlySet<string> = new Set(['claude-code']);
  */
 const DETECTED_DEFAULT_PROVIDERS: ReadonlySet<string> = new Set([
   'grok-build',
+  'kimi-code',
   'cursor-agent',
   // Gemini detects on the presence of the Antigravity CLI rather than on a
   // sign-in probe; see `headlessAgentAvailability.ts`. The `??` above still

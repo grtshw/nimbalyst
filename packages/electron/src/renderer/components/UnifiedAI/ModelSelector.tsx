@@ -30,7 +30,7 @@ import { HelpTooltip } from '../../help';
 import { isDirectChatProvider, isProviderVisible } from '../../utils/chatProviderVisibility';
 import { useMenuTypeahead } from '../../hooks/useMenuTypeahead';
 
-const ALPHA_PROVIDERS = new Set(['opencode', 'copilot-cli', 'grok-build', 'cursor-agent', 'antigravity-gemini-agent']);
+const ALPHA_PROVIDERS = new Set(['opencode', 'copilot-cli', 'grok-build', 'kimi-code', 'cursor-agent', 'antigravity-gemini-agent']);
 
 interface Model {
   id: string;
@@ -265,6 +265,7 @@ export function ModelSelector({
       case 'opencode':
       case 'copilot-cli':
       case 'grok-build':
+      case 'kimi-code':
       case 'cursor-agent':
       case 'antigravity-gemini-agent':
       case 'lmstudio':
@@ -325,6 +326,7 @@ export function ModelSelector({
       case 'opencode': return 'OpenCode';
       case 'copilot-cli': return 'GitHub Copilot';
       case 'grok-build': return 'Grok Build';
+      case 'kimi-code': return 'Kimi Code';
       case 'cursor-agent': return 'Cursor Agent';
       case 'antigravity-gemini-agent': return 'Gemini';
       case 'lmstudio': return 'LMStudio';

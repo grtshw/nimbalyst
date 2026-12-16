@@ -178,6 +178,16 @@ export const BUILTIN_AGENT_CAPABILITIES: Readonly<Record<AIProviderType, AgentCa
     contextReporting: 'token-counts',
   },
 
+  // Kimi's ACP stream ends each turn with `usage_update` (`used` of `size`),
+  // a real context fill. It publishes `available_commands_update` too, but
+  // whether those run from an ACP prompt is unverified, so they stay off.
+  'kimi-code': {
+    slashCommands: false,
+    skills: false,
+    compaction: 'unsupported',
+    contextReporting: 'context-window',
+  },
+
   // Cursor's stream-json `result` carries inputTokens/outputTokens/
   // cacheReadTokens, again with no denominator. Headless `--print` exposes no
   // command catalog and no compaction call.
@@ -297,6 +307,7 @@ const BUILTIN_SESSION_DIRECTIVE_SUPPORT: Readonly<Record<AIProviderType, boolean
   opencode: true,
   'copilot-cli': true,
   'grok-build': true,
+  'kimi-code': true,
   'cursor-agent': true,
   'antigravity-gemini-agent': true,
 });

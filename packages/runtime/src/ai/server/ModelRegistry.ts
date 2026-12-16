@@ -51,6 +51,7 @@ const PROVIDER_API_KEY_SOURCE: Readonly<Record<AIProviderType, string | null>> =
   opencode: null,
   'copilot-cli': null,
   'grok-build': null,
+  'kimi-code': null,
   'cursor-agent': null,
   'antigravity-gemini-agent': null,
 });
@@ -213,6 +214,9 @@ export class ModelRegistry {
       case 'grok-build':
         const { GrokBuildProvider } = await import('./providers/GrokBuildProvider');
         return GrokBuildProvider.getModels();
+      case 'kimi-code':
+        const { KimiCodeProvider } = await import('./providers/KimiCodeProvider');
+        return KimiCodeProvider.getModels();
       case 'cursor-agent':
         const { CursorAgentProvider } = await import('./providers/CursorAgentProvider');
         return CursorAgentProvider.getModels();
@@ -327,6 +331,9 @@ export class ModelRegistry {
       case 'grok-build':
         const { GrokBuildProvider: GBP } = await import('./providers/GrokBuildProvider');
         return GBP.getDefaultModel();
+      case 'kimi-code':
+        const { KimiCodeProvider: KCP } = await import('./providers/KimiCodeProvider');
+        return KCP.getDefaultModel();
       case 'cursor-agent':
         const { CursorAgentProvider: CAP } = await import('./providers/CursorAgentProvider');
         return CAP.getDefaultModel();

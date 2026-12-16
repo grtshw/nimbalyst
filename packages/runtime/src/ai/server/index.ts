@@ -16,6 +16,7 @@ export * from './providers/openCode/OpenCodeModelCatalog';
 export * from './providers/openCode/OpenCodeAgentCatalog';
 export * from './providers/CopilotCLIProvider';
 export * from './providers/GrokBuildProvider';
+export * from './providers/KimiCodeProvider';
 export * from './providers/CursorAgentProvider';
 export * from './providers/GeminiCodingAgentProvider';
 export * from './utils/errorDetection';

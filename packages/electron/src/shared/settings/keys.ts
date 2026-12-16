@@ -144,6 +144,11 @@ export const SETTINGS_REGISTRY = {
     { store: 'ai-settings', path: 'providerSettings.grok-build' },
     { enabled: false, testStatus: 'idle', installStatus: 'not-installed' },
   ),
+  'ai.provider.kimi-code': setting(
+    ProviderConfigSchema,
+    { store: 'ai-settings', path: 'providerSettings.kimi-code' },
+    { enabled: false, testStatus: 'idle', installStatus: 'not-installed' },
+  ),
   'ai.provider.cursor-agent': setting(
     ProviderConfigSchema,
     { store: 'ai-settings', path: 'providerSettings.cursor-agent' },

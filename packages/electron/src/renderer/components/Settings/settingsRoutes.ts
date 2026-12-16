@@ -20,6 +20,7 @@ export type ApplicationSettingsCategory =
   | 'opencode'
   | 'copilot-cli'
   | 'grok-build'
+  | 'kimi-code'
   | 'cursor-agent'
   | 'antigravity-gemini-agent'
   | 'lmstudio'
@@ -169,6 +170,7 @@ const builtinSettingsRouteDefinitions: readonly Omit<BuiltinSettingsRoute, 'sour
   { id: 'opencode', scope: 'application', group: 'Agent Providers', label: 'OpenCode', icon: 'terminal', isAlpha: true },
   { id: 'copilot-cli', scope: 'application', group: 'Agent Providers', label: 'GitHub Copilot', icon: 'terminal', isAlpha: true },
   { id: 'grok-build', scope: 'application', group: 'Agent Providers', label: 'Grok Build', icon: 'terminal', isAlpha: true },
+  { id: 'kimi-code', scope: 'application', group: 'Agent Providers', label: 'Kimi Code', icon: 'terminal', isAlpha: true },
   { id: 'cursor-agent', scope: 'application', group: 'Agent Providers', label: 'Cursor Agent', icon: 'terminal', isAlpha: true },
   { id: 'antigravity-gemini-agent', scope: 'application', group: 'Agent Providers', label: 'Gemini', icon: 'smart_toy', isAlpha: true },
   { id: 'claude', scope: 'application', group: 'Chat Providers', label: 'Claude Chat', icon: 'chat', isAvailable: directChatProvidersVisible },
