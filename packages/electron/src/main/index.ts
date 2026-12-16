@@ -3229,7 +3229,9 @@ app.whenReady().then(ownerOnly('app initialisation', async () => {
     updateNativeTheme();
 
     // Initialize auto-updater (only in production)
-    if (app.isPackaged) {
+    // LOCAL BUILD ONLY (never pushed): no auto-update, so an official release
+    // does not replace this build before #2202/#2203 ship.
+    if (app.isPackaged && false) {
         logger.main.info('Starting auto-updater service');
         autoUpdaterService.startAutoUpdateCheck(60); // Check every hour
     } else {
