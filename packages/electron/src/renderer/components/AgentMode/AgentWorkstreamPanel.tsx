@@ -1020,12 +1020,13 @@ export const AgentWorkstreamPanel = React.memo(React.forwardRef<AgentWorkstreamP
       snapshot: () => ({ layoutMode, filesSidebar: sidebarVisible, historyCollapsed: sessionHistoryCollapsed }),
       maximize: () => {
         setLayoutMode({ workstreamId, mode: 'editor' });
-        if (sidebarVisible) toggleSidebar(workstreamId);
+        // Not the toggle: maximizing is not a choice about new sessions.
+        if (sidebarVisible) setWorkstreamState({ filesSidebarVisible: false });
         if (!sessionHistoryCollapsed) toggleSessionHistory();
       },
       restore: (snap) => {
         setLayoutMode({ workstreamId, mode: snap.layoutMode });
-        if (sidebarVisible !== snap.filesSidebar) toggleSidebar(workstreamId);
+        if (sidebarVisible !== snap.filesSidebar) setWorkstreamState({ filesSidebarVisible: snap.filesSidebar });
         if (sessionHistoryCollapsed !== snap.historyCollapsed) toggleSessionHistory();
       },
     });
