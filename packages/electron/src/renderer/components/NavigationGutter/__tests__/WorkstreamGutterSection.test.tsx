@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { atom, createStore, Provider as JotaiProvider } from 'jotai';
+import type { SessionMeta } from '@nimbalyst/runtime/ai/adapters/sessionStore';
+import { sessionListLoadedWorkspaceAtom, sessionRegistryAtom } from '../../../store/atoms/sessions';
+import { setWorktreeActiveSessionAtom } from '../../../store/atoms/workstreamState';
+
+const opened: string[] = [];
+vi.mock('../../../store/actions/sessionHistoryActions', () => ({
+  selectSessionActionAtom: atom(null, (_get, _set, id: string) => { opened.push(id); }),
+}));
+vi.mock('@nimbalyst/runtime/ui/icons/MaterialSymbol', () => ({
+  MaterialSymbol: ({ icon }: { icon: string }) => <span>{icon}</span>,
+}));
+
+import { WorkstreamGutterSection } from '../WorkstreamGutterSection';
+
+const WORKSPACE = '/workspace/current';
+const NOW = Date.now();
+
+function session(id: string, overrides: Partial<SessionMeta> = {}): SessionMeta {
+  return {
+    id,
+    title: `Session ${id}`,
+    provider: 'claude-code',
+    model: 'claude-code:sonnet',
+    sessionType: 'session',
+    workspaceId: WORKSPACE,
+    worktreeId: null,
+    parentSessionId: null,
+    childCount: 0,
+    uncommittedCount: 0,
+    createdAt: NOW,
+    updatedAt: NOW,
+    messageCount: 1,
+    isArchived: false,
+    isPinned: false,
+    ...overrides,
+  } as SessionMeta;
+}
+
+let saved: Record<string, unknown>;
+const invoke = vi.fn(async (channel: string, _path: string, patch?: Record<string, unknown>) => {
+  if (channel === 'workspace:get-state') return saved;
+  if (channel === 'workspace:update-state') saved = { ...saved, ...patch };
+  return undefined;
+});
+
+function setup(gutter: unknown, ...sessions: SessionMeta[]) {
+  saved = { workstreamGutter: gutter };
+  const store = createStore();
+  store.set(sessionRegistryAtom, new Map(sessions.map((s) => [s.id, s])));
+  const onOpenAgentMode = vi.fn();
+  render(
+    <JotaiProvider store={store}>
+      <WorkstreamGutterSection workspacePath={WORKSPACE} isAgentMode onOpenAgentMode={onOpenAgentMode} />
+    </JotaiProvider>,
+  );
+  return { store, onOpenAgentMode };
+}
+
+function savedPins() {
+  return ((saved.workstreamGutter as { pins: { sessionId: string }[] }).pins).map((p) => p.sessionId);
+}
+
+function dataTransfer(type: string, value: string, dropEffect = 'move') {
+  return { types: [type], getData: (t: string) => (t === type ? value : ''), setData: vi.fn(), dropEffect, effectAllowed: 'move' };
+}
+
+beforeEach(() => {
+  opened.length = 0;
+  invoke.mockClear();
+  (window as unknown as { electronAPI: unknown }).electronAPI = { invoke };
+});
+afterEach(cleanup);
+
+describe('WorkstreamGutterSection', () => {
+  it('opens a worktree at its last active session, not the pinned one', async () => {
+    const { store, onOpenAgentMode } = setup(
+      { pins: [{ sessionId: 'wt1' }], seen: ['worktree:w'], seededAt: NOW },
+      session('wt1', { worktreeId: 'w', title: 'Comments engine' }),
+      session('wt2', { worktreeId: 'w' }),
+    );
+    act(() => { store.set(setWorktreeActiveSessionAtom, { worktreeId: 'w', sessionId: 'wt2' }); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open workstream Comments engine' }));
+    expect(onOpenAgentMode).toHaveBeenCalled();
+    expect(opened).toEqual(['wt2']);
+  });
+
+  it('adds a session row dropped from the session list and saves it', async () => {
+    setup(
+      { pins: [{ sessionId: 'a' }], seen: [], seededAt: NOW },
+      session('a', { sessionType: 'workstream' }),
+      session('lone'),
+    );
+    const section = await screen.findByTestId('workstream-gutter');
+    await screen.findAllByTestId('workstream-gutter-button');
+    fireEvent.drop(section, { dataTransfer: dataTransfer('application/x-nimbalyst-session', JSON.stringify({ sessionId: 'lone' })) });
+    await waitFor(() => expect(savedPins()).toEqual(['a', 'lone']));
+  });
+
+  it('parks a button dragged out of the gutter, and it does not come back', async () => {
+    const { store } = setup(
+      { pins: [{ sessionId: 'a' }], seen: ['session:a'], seededAt: NOW - 1000 },
+      session('a', { sessionType: 'workstream', title: 'Deploy' }),
+    );
+    const button = await screen.findByRole('button', { name: 'Open workstream Deploy' });
+    fireEvent.dragStart(button, { dataTransfer: dataTransfer('text/plain', '') });
+    fireEvent.dragEnd(button, { dataTransfer: dataTransfer('text/plain', '', 'none') });
+    await waitFor(() => expect(savedPins()).toEqual([]));
+    act(() => { store.set(sessionListLoadedWorkspaceAtom, WORKSPACE); });
+    await act(async () => { await Promise.resolve(); });
+    expect(savedPins()).toEqual([]);
+    expect(screen.queryByRole('button', { name: /Open workstream/ })).toBeNull();
+  });
+
+  it('keeps a button when its drag is cancelled with Escape over the gutter', async () => {
+    setup(
+      { pins: [{ sessionId: 'a' }], seen: ['session:a'], seededAt: NOW },
+      session('a', { sessionType: 'workstream', title: 'Deploy' }),
+    );
+    const button = await screen.findByRole('button', { name: 'Open workstream Deploy' });
+    fireEvent.dragStart(button, { dataTransfer: dataTransfer('text/plain', '') });
+    // jsdom gives every element an empty rect at 0,0, so this point is over the gutter.
+    act(() => { document.dispatchEvent(new MouseEvent('dragover', { clientX: 0, clientY: 0 })); });
+    fireEvent.dragEnd(button, { dataTransfer: dataTransfer('text/plain', '', 'none') });
+    await act(async () => { await Promise.resolve(); });
+    expect(invoke).not.toHaveBeenCalledWith('workspace:update-state', expect.anything(), expect.anything());
+  });
+
+  it('seeds the gutter only once the session list has loaded', async () => {
+    const { store } = setup(undefined, session('a', { sessionType: 'workstream', title: 'Deploy' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(invoke).not.toHaveBeenCalledWith('workspace:update-state', expect.anything(), expect.anything());
+    act(() => { store.set(sessionListLoadedWorkspaceAtom, WORKSPACE); });
+    expect(await screen.findByRole('button', { name: 'Open workstream Deploy' })).toBeDefined();
+    expect(savedPins()).toEqual(['a']);
+  });
+});

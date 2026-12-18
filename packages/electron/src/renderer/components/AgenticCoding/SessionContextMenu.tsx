@@ -19,6 +19,7 @@ import type { ShareDialogData } from '../../dialogs';
 import { useFloatingMenu, FloatingPortal, virtualElement } from '../../hooks/useFloatingMenu';
 import { sessionTreeRootId } from './sessionTreeModel';
 import { useSessionTreeMove } from './useSessionTreeMove';
+import { useWorkstreamGutterPin } from '../NavigationGutter/useWorkstreamGutterPin';
 
 export interface SessionContextMenuProps {
   sessionId: string;
@@ -81,6 +82,9 @@ export const SessionContextMenu: React.FC<SessionContextMenuProps> = ({
   unreadToggleIds,
 }) => {
   const [showPhaseSubmenu, setShowPhaseSubmenu] = useState(false);
+  const gutterPinForSession = useWorkstreamGutterPin(sessionId);
+  // Multi-selection actions apply to many rows; the gutter takes one at a time.
+  const gutterPin = selectedCount > 1 ? null : gutterPinForSession;
   const [submenuFlipped, setSubmenuFlipped] = useState(false);
   const submenuParentRef = useRef<HTMLDivElement>(null);
   const setSessionPhase = useSetAtom(setSessionPhaseAtom);
@@ -232,6 +236,12 @@ export const SessionContextMenu: React.FC<SessionContextMenuProps> = ({
           <button className={menuItemClass} onClick={(e) => handleAction(e, () => onPinToggle(!isPinned))}>
             <MaterialSymbol icon="push_pin" size={14} />
             {isPinned ? 'Unpin' : 'Pin'}
+          </button>
+        )}
+        {gutterPin && (
+          <button className={menuItemClass} data-testid="session-context-menu-gutter" onClick={(e) => handleAction(e, gutterPin.toggle)}>
+            <MaterialSymbol icon={gutterPin.pinned ? 'remove_circle_outline' : 'add_circle_outline'} size={14} />
+            {gutterPin.label}
           </button>
         )}
         {unreadToggleIds && unreadToggleIds.length > 0 && !isContainer && (

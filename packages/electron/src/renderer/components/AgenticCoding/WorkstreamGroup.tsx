@@ -1,6 +1,7 @@
 import { track } from '../../analytics/track';
 import { SessionTree } from './SessionTree.tsx';
 import { sessionRegistryAtom } from '../../store/atoms/sessions';
+import { useWorkstreamGutterPin } from '../NavigationGutter/useWorkstreamGutterPin';
 import React, { useState, useCallback, useEffect, useRef, memo, useMemo } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { compactRowsAtom } from '../../store/atoms/agentMode';
@@ -187,6 +188,8 @@ export const WorkstreamGroup: React.FC<WorkstreamGroupProps> = ({
   const registry = useAtomValue(sessionRegistryAtom);
   const compact = useAtomValue(compactRowsAtom);
   const [showContextMenu, setShowContextMenu] = useState(false);
+  // A worktree header pins its worktree through any one of its sessions.
+  const gutterPin = useWorkstreamGutterPin(type === 'worktree' ? sessions[0]?.id : id);
   const [contextMenuPosition, setContextMenuPosition] = useState({ x: 0, y: 0 });
   const [adjustedContextMenuPosition, setAdjustedContextMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
@@ -837,6 +840,16 @@ export const WorkstreamGroup: React.FC<WorkstreamGroupProps> = ({
             >
               <MaterialSymbol icon="push_pin" size={14} />
               {isPinned ? 'Unpin' : 'Pin'}
+            </button>
+          )}
+          {gutterPin && (
+            <button
+              className="workstream-group-context-menu-item flex items-center gap-2 w-full py-2 px-3 bg-transparent border-none cursor-pointer text-[0.8125rem] text-[var(--nim-text)] text-left rounded transition-colors duration-150 hover:bg-[var(--nim-bg-hover)]"
+              data-testid="workstream-group-context-menu-gutter"
+              onClick={() => { gutterPin.toggle(); handleCloseContextMenu(); }}
+            >
+              <MaterialSymbol icon={gutterPin.pinned ? 'remove_circle_outline' : 'add_circle_outline'} size={14} />
+              {gutterPin.label}
             </button>
           )}
           {type === 'workstream' && (

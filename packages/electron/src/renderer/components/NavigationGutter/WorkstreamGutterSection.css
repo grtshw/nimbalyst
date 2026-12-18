@@ -1,0 +1,147 @@
+/*
+ * Workstream buttons in the navigation gutter. They follow the project rail's
+ * look (ProjectRail.css) at gutter size: a dimmed disc that fills with the
+ * workstream's accent color when it is the one open.
+ *
+ * --workstream-accent is set inline per button from
+ * generateWorkspaceAccentColor(group key), so each workstream keeps its color.
+ */
+
+.workstream-gutter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  padding: 6px 0;
+  margin-top: 4px;
+  border-top: 1px solid var(--nim-border);
+  border-bottom: 1px solid var(--nim-border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+/* No buttons: keep a small drop target so a session can be dragged in. */
+.workstream-gutter-empty {
+  min-height: 12px;
+  padding: 0;
+  border-bottom: none;
+}
+
+.workstream-gutter-item {
+  position: relative;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+}
+
+.workstream-gutter-button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: 50%;
+  background-color: var(--nim-bg-tertiary);
+  color: var(--workstream-accent, var(--nim-primary));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0.6;
+  transition: border-radius 150ms ease, background-color 150ms ease, color 150ms ease, opacity 150ms ease;
+}
+
+.workstream-gutter-button:hover,
+.workstream-gutter-button:focus-visible {
+  opacity: 1;
+  border-radius: 10px;
+}
+
+.workstream-gutter-item.is-active .workstream-gutter-button {
+  opacity: 1;
+  border-radius: 10px;
+  background-color: var(--workstream-accent, var(--nim-primary));
+  color: #ffffff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--workstream-accent, var(--nim-primary)) 35%, transparent);
+}
+
+.workstream-gutter-item.is-dragging {
+  opacity: 0.4;
+}
+
+.workstream-gutter-item[data-drop-before='true']::before,
+.workstream-gutter-drop-marker {
+  content: '';
+  display: block;
+  width: 24px;
+  height: 2px;
+  border-radius: 1px;
+  background-color: var(--nim-primary);
+}
+
+.workstream-gutter-item[data-drop-before='true']::before {
+  position: absolute;
+  top: -4px;
+  left: 4px;
+}
+
+/* Same colors as the Agent gutter bubble and the rail badge. */
+.workstream-gutter-badge {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  min-width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 7px;
+  border: 2px solid var(--nim-bg-secondary);
+  background-color: var(--nim-primary);
+  color: var(--nim-on-primary, #ffffff);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 10px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.workstream-gutter-badge[data-state='awaiting'] {
+  background-color: var(--nim-warning);
+}
+
+.workstream-gutter-badge[data-state='running'] {
+  background-color: var(--nim-success);
+}
+
+.workstream-gutter-tooltip {
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 280px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--nim-border);
+  background-color: var(--nim-bg);
+  color: var(--nim-text);
+  font-size: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+}
+
+.workstream-gutter-tooltip-state {
+  color: var(--nim-text-muted);
+  font-size: 11px;
+}
+
+/* LOCAL ONLY: panels sit directly under the workstreams here, and carry their own separator. */
+.nav-workstreams + .nav-extension-panels {
+  border-top: none;
+  margin-top: 0;
+}

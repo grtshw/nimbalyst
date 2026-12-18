@@ -56,6 +56,7 @@ import {
 } from './navGutterItems';
 import { prRemoteAtom } from '../../store/atoms/pullRequests';
 import { AgentSessionsPopover } from './AgentSessionsPopover';
+import { WorkstreamGutterSection } from './WorkstreamGutterSection';
 
 export type NavigationMode = 'planning' | 'coding';
 export type SidebarView = 'files' | 'settings';
@@ -537,8 +538,25 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
     },
   ];
 
+  // One entry for the whole workstream section, so it can be hidden like any
+  // other gutter item. Its buttons and their order are per project and live in
+  // the workspace state, not in the global gutter customization.
+  const workstreamItems: GutterItem[] = workspacePath ? [{
+    id: 'workstreams', section: 'workstreams', icon: 'stacks', label: 'Workstreams', hideable: true,
+    render: () => (
+      <WorkstreamGutterSection
+        workspacePath={workspacePath}
+        isAgentMode={contentMode === 'agent' && !activeExtensionPanel}
+        onOpenAgentMode={() => {
+          onExtensionPanelChange?.(null);
+          onContentModeChange('agent');
+        }}
+      />
+    ),
+  }] : [];
+
   // All available items, and just the metadata (for the context menu / popover).
-  const registry: GutterItem[] = [...modeItems, ...panelItems, ...indicatorItems];
+  const registry: GutterItem[] = [...modeItems, ...workstreamItems, ...panelItems, ...indicatorItems];
   const registryMeta: GutterItemMeta[] = registry.map(({ id, section, icon, label, hideable }) => ({
     id, section, icon, label, hideable,
   }));
@@ -679,6 +697,17 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
       <div className="nav-section nav-content-modes flex flex-col items-center gap-1 w-full px-1.5 py-1">
         {renderSection(modeItems, 'modes')}
       </div>
+
+      {/* Workstreams: one button per workstream, under the modes */}
+      {workstreamItems.length > 0 && !hiddenItems.includes('workstreams') && (
+        <div
+          className="nav-section nav-workstreams flex flex-col min-h-0 w-full px-1.5"
+          data-gutter-item="workstreams"
+          onContextMenu={(e) => openContextMenu(e, 'workstreams')}
+        >
+          {workstreamItems[0].render()}
+        </div>
+      )}
 
       {/* Panels (extension panels + terminal), under the modes after a separator */}
       {panelItems.length > 0 && (

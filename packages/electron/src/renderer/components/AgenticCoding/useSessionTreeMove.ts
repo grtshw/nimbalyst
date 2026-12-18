@@ -8,7 +8,18 @@ import { sessionMoveError } from './sessionTreeModel';
 import { manualSessionOrderAtom, sortOrderAtom, updateManualSessionOrderAtom } from '../../store/atoms/agentMode';
 import { compareManualOrder, manualOrderRanks, moveInManualOrder } from './sessionHistoryOrder';
 
-const MIME = 'application/x-nimbalyst-session';
+/** Drag payload of a session row; the gutter also accepts it. */
+export const SESSION_DRAG_TYPE = 'application/x-nimbalyst-session';
+const MIME = SESSION_DRAG_TYPE;
+
+export function readSessionDrag(dataTransfer: DataTransfer): { sessionId: string; workspacePath: string } | null {
+  try {
+    const data = JSON.parse(dataTransfer.getData(MIME));
+    return typeof data?.sessionId === 'string' ? data : null;
+  } catch {
+    return null;
+  }
+}
 // Drag payloads are protected during dragover; keep the local identity for validation.
 let dragging: { sessionId: string; workspacePath: string } | null = null;
 let undoGeneration = 0;
@@ -205,8 +216,8 @@ export function useSessionTreeMove(id: string, workspacePath?: string) {
       e.stopPropagation();
       setHint(null);
       try {
-        const data = JSON.parse(e.dataTransfer.getData(MIME));
-        if (data.workspacePath === workspacePath && typeof data.sessionId === 'string') {
+        const data = readSessionDrag(e.dataTransfer);
+        if (data && data.workspacePath === workspacePath) {
           const { between, placement, parentId } = target(e);
           const manual = between && store.get(sortOrderAtom) === 'manual';
           const sameParent = (store.get(sessionRegistryAtom).get(data.sessionId)?.parentSessionId ?? null) === parentId;
