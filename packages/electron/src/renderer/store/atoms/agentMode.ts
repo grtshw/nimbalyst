@@ -23,6 +23,14 @@ import { selectedWorkstreamAtom, type WorkstreamType } from './sessions';
 import { sessionStoreAtom } from './sessions';
 import { activeWorkspacePathAtom } from './openProjects';
 import type { TeammateInfo } from '../../components/AgentMode/TeammatePanel';
+import {
+  DEFAULT_COLLAPSED_GROUP_PHASES,
+  createSessionGroupId,
+  moveSessionGroup,
+  normalizeSessionGroups,
+  type SessionGroup,
+  type SessionGroupPhaseKey,
+} from './sessionGroupsModel';
 
 // ============================================================
 // Types
@@ -50,6 +58,10 @@ export interface SessionHistoryLayout {
   compactRows: boolean;
   /** Thin context-window fill bar under each session title. */
   showContextUsage: boolean;
+  /** Saved groups shown as tabs above the list, in tab order. */
+  sessionGroups: SessionGroup[];
+  /** The group tab in view, or null for All. */
+  activeSessionGroupId: string | null;
 }
 
 /**
@@ -98,6 +110,8 @@ const DEFAULT_SESSION_HISTORY_LAYOUT: SessionHistoryLayout = {
   viewMode: 'list',
   compactRows: false,
   showContextUsage: false,
+  sessionGroups: [],
+  activeSessionGroupId: null,
 };
 
 const DEFAULT_LAYOUT: AgentModeLayout = {
@@ -132,7 +146,14 @@ export function mergeWithDefaults(persisted: Partial<AgentModeLayout> | undefine
       : [],
     compactRows: persisted?.sessionHistoryLayout?.compactRows === true,
     showContextUsage: persisted?.sessionHistoryLayout?.showContextUsage === true,
+    sessionGroups: normalizeSessionGroups(persisted?.sessionHistoryLayout?.sessionGroups),
+    activeSessionGroupId: null,
   };
+  // A saved active tab whose group no longer exists falls back to All.
+  const persistedActiveGroup = persisted?.sessionHistoryLayout?.activeSessionGroupId;
+  if (typeof persistedActiveGroup === 'string' && sessionHistoryLayout.sessionGroups.some(g => g.id === persistedActiveGroup)) {
+    sessionHistoryLayout.activeSessionGroupId = persistedActiveGroup;
+  }
   // Only pick known layout fields from persisted data.
   // agenticCodingWindowState stores both layout AND selectedWorkstream at the same level.
   // Blindly spreading ...persisted would pull selectedWorkstream into the layout object,
@@ -226,6 +247,18 @@ export const compactRowsAtom = atom(
 export const showContextUsageAtom = atom(
   (get) => get(agentModeLayoutAtom).sessionHistoryLayout.showContextUsage
 );
+
+/** Saved session groups, in tab order */
+export const sessionGroupsAtom = atom(
+  (get) => get(agentModeLayoutAtom).sessionHistoryLayout.sessionGroups
+);
+
+/** The group tab in view, or null for All */
+export const activeSessionGroupAtom = atom((get) => {
+  const layout = get(agentModeLayoutAtom).sessionHistoryLayout;
+  if (!layout.activeSessionGroupId) return null;
+  return layout.sessionGroups.find(g => g.id === layout.activeSessionGroupId) ?? null;
+});
 
 /** View mode for session history (list or kanban) */
 export const viewModeAtom = atom(
@@ -474,6 +507,97 @@ export const setCollapsedGroupsAtom = atom(
   null,
   (get, set, groups: string[]) => {
     set(setSessionHistoryLayoutAtom, { collapsedGroups: groups });
+  }
+);
+
+// ============================================================
+// Saved session groups
+// ============================================================
+
+/** Replace the saved groups through an updater. Writes nothing when the updater returns the same array. */
+const updateSessionGroupsAtom = atom(
+  null,
+  (get, set, update: (groups: SessionGroup[]) => SessionGroup[]) => {
+    const current = get(agentModeLayoutAtom).sessionHistoryLayout.sessionGroups;
+    const next = update(current);
+    if (next !== current) set(setSessionHistoryLayoutAtom, { sessionGroups: next });
+  }
+);
+
+/** Save a new group and switch to its tab. Returns the new group's id. */
+export const createSessionGroupAtom = atom(
+  null,
+  (get, set, draft: Pick<SessionGroup, 'name' | 'kind' | 'tags' | 'trackerItemId' | 'trackerItemLabel'>): string => {
+    const group: SessionGroup = {
+      ...draft,
+      id: createSessionGroupId(),
+      collapsedPhases: [...DEFAULT_COLLAPSED_GROUP_PHASES],
+    };
+    const groups = get(agentModeLayoutAtom).sessionHistoryLayout.sessionGroups;
+    set(setSessionHistoryLayoutAtom, { sessionGroups: [...groups, group], activeSessionGroupId: group.id });
+    return group.id;
+  }
+);
+
+/** Change a group's name or rule. Folded headings and the remembered session are kept. */
+export const updateSessionGroupAtom = atom(
+  null,
+  (get, set, update: { id: string } & Partial<Pick<SessionGroup, 'name' | 'kind' | 'tags' | 'trackerItemId' | 'trackerItemLabel'>>) => {
+    const { id, ...changes } = update;
+    set(updateSessionGroupsAtom, groups => groups.map(g => (g.id === id ? { ...g, ...changes } : g)));
+  }
+);
+
+export const deleteSessionGroupAtom = atom(
+  null,
+  (get, set, id: string) => {
+    const layout = get(agentModeLayoutAtom).sessionHistoryLayout;
+    set(setSessionHistoryLayoutAtom, {
+      sessionGroups: layout.sessionGroups.filter(g => g.id !== id),
+      ...(layout.activeSessionGroupId === id ? { activeSessionGroupId: null } : {}),
+    });
+  }
+);
+
+export const moveSessionGroupAtom = atom(
+  null,
+  (get, set, { id, direction }: { id: string; direction: -1 | 1 }) => {
+    set(updateSessionGroupsAtom, groups => moveSessionGroup(groups, id, direction));
+  }
+);
+
+/** Switch tabs. null is All. */
+export const setActiveSessionGroupAtom = atom(
+  null,
+  (get, set, id: string | null) => {
+    if (get(agentModeLayoutAtom).sessionHistoryLayout.activeSessionGroupId === id) return;
+    set(setSessionHistoryLayoutAtom, { activeSessionGroupId: id });
+  }
+);
+
+/** Fold or unfold one phase heading in one group. */
+export const toggleSessionGroupPhaseAtom = atom(
+  null,
+  (get, set, { id, phase }: { id: string; phase: SessionGroupPhaseKey }) => {
+    set(updateSessionGroupsAtom, groups => groups.map(g => {
+      if (g.id !== id) return g;
+      const collapsedPhases = g.collapsedPhases.includes(phase)
+        ? g.collapsedPhases.filter(p => p !== phase)
+        : [...g.collapsedPhases, phase];
+      return { ...g, collapsedPhases };
+    }));
+  }
+);
+
+/** Remember the session open in a group, so returning to its tab reopens it. */
+export const rememberSessionGroupSessionAtom = atom(
+  null,
+  (get, set, { id, sessionId }: { id: string; sessionId: string }) => {
+    set(updateSessionGroupsAtom, groups => {
+      const group = groups.find(g => g.id === id);
+      if (!group || group.lastSessionId === sessionId) return groups;
+      return groups.map(g => (g.id === id ? { ...g, lastSessionId: sessionId } : g));
+    });
   }
 );
 
