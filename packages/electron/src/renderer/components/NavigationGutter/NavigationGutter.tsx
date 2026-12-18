@@ -680,15 +680,15 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
         {renderSection(modeItems, 'modes')}
       </div>
 
-      {/* Spacer pushes panels + indicators to the lower half */}
-      <div className="nav-section nav-quick-access flex flex-col items-center gap-1 w-full px-1.5 py-1 flex-1 pt-2" />
-
-      {/* Panels (extension panels + terminal) */}
+      {/* Panels (extension panels + terminal), under the modes after a separator */}
       {panelItems.length > 0 && (
-        <div className="nav-section nav-extension-panels flex flex-col items-center gap-1 w-full px-1.5 py-1">
+        <div className="nav-section nav-extension-panels flex flex-col items-center gap-1 w-full px-1.5 py-1 mt-1 pt-2 border-t border-nim">
           {renderSection(panelItems, 'panels')}
         </div>
       )}
+
+      {/* Spacer pushes indicators to the bottom */}
+      <div className="nav-section nav-quick-access flex flex-col items-center gap-1 w-full px-1.5 py-1 flex-1 pt-2" />
 
       {/* Indicators + settings cluster (bottom) */}
       <div className="nav-section nav-settings flex flex-col items-center gap-1 w-full px-1.5 py-1 mt-auto pt-2 border-t border-nim">
