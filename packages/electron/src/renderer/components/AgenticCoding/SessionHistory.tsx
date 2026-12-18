@@ -53,6 +53,35 @@ import { refreshSessionCountsAtom, activeSessionIdAtom as globalActiveSessionIdA
 import { collapsedGroupsAtom, compactRowsAtom, setCompactRowsAtom, showContextUsageAtom, setShowContextUsageAtom, sortOrderAtom, setCollapsedGroupsAtom, setSortOrderAtom, manualSessionOrderAtom, updateManualSessionOrderAtom, type SessionListSortOrder } from '../../store/atoms/agentMode';
 import { compareManualOrder, manualOrderRanks, seedManualOrder } from './sessionHistoryOrder';
 import {
+  activeSessionGroupAtom,
+  createSessionGroupAtom,
+  deleteSessionGroupAtom,
+  moveSessionGroupAtom,
+  rememberSessionGroupSessionAtom,
+  sessionGroupsAtom,
+  setActiveSessionGroupAtom,
+  toggleSessionGroupPhaseAtom,
+  updateSessionGroupAtom,
+} from '../../store/atoms/agentMode';
+import {
+  bucketByPhase,
+  childrenByParentIndex,
+  countOpenRootsInGroup,
+  mostActivePhase,
+  parsePhaseGroupKey,
+  phaseGroupKey,
+  rootMatchesGroup,
+  SESSION_GROUP_PHASE_LABELS,
+  sessionGroupPhaseOf,
+  type SessionGroup,
+  type SessionGroupContext,
+  type SessionGroupPhaseKey,
+} from '../../store/atoms/sessionGroupsModel';
+import { SessionGroupTabs, type SessionGroupDraft } from './SessionGroupTabs';
+import { trackerItemsMapAtom } from '@nimbalyst/runtime/plugins/TrackerPlugin/trackerDataAtoms';
+import { getRecordTitle } from '@nimbalyst/runtime/plugins/TrackerPlugin/trackerRecordAccessors';
+import { resolveLinkedSessions } from '../../utils/resolveLinkedSessions';
+import {
   recentlyRenamedSessionAtom,
   selectSessionActionAtom,
   selectChildSessionActionAtom,
@@ -85,7 +114,7 @@ import {
   VIRTUAL_TAG_WORKSTREAMS,
   VIRTUAL_TAG_WORKTREE,
 } from '../../store/atoms/sessionListFilter';
-import { SessionListUnreadFilterButton } from './SessionListUnreadFilterButton';
+import { SessionListExpandToggle, SessionListOptionsMenu } from './SessionListOptionsMenu';
 import type { SuperLoop } from '../../../shared/types/superLoop';
 import { store } from '@nimbalyst/runtime/store';
 import { createMetaAgentSession } from '../../utils/metaAgentUtils';
@@ -137,7 +166,13 @@ interface WorktreeWithStatus extends WorktreeData {
   };
 }
 
-type SessionListGroupKey = TimeGroupKey | 'Pinned' | 'Meta Agent' | typeof MANUAL_GROUP_KEY;
+type SessionListGroupKey = TimeGroupKey | 'Pinned' | 'Meta Agent' | typeof MANUAL_GROUP_KEY | `phase:${SessionGroupPhaseKey}`;
+
+/** Colour of the dot beside each phase heading inside a group. */
+const PHASE_DOT_COLORS: Record<SessionGroupPhaseKey, string> = {
+  ...Object.fromEntries(SESSION_PHASE_COLUMNS.map(column => [column.value, column.color])),
+  unphased: 'var(--nim-text-faint)',
+} as Record<SessionGroupPhaseKey, string>;
 
 type UnifiedListItem =
   | { type: 'session'; session: SessionItem; timestamp: number; rank: number; isWorktreeSession?: boolean }
@@ -161,6 +196,20 @@ function unifiedItemId(item: UnifiedListItem): string {
       return item.loop.id;
   }
 }
+
+/** A removable chip under the search box for one active list filter. */
+const FilterChip: React.FC<{ label: string; onRemove: () => void; testId?: string }> = ({ label, onRemove, testId }) => (
+  <button
+    type="button"
+    className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border cursor-pointer bg-[var(--nim-bg-secondary)] border-[var(--nim-border)] text-[var(--nim-text-muted)] hover:text-[var(--nim-text)]"
+    onClick={onRemove}
+    title={`Remove the ${label.toLowerCase()} filter`}
+    data-testid={testId}
+  >
+    {label}
+    <MaterialSymbol icon="close" size={12} />
+  </button>
+);
 
 // Search filter options for content search
 type SearchTimeRange = '7d' | '30d' | '90d' | 'all';
@@ -601,6 +650,38 @@ const SessionHistoryComponent: React.FC = () => {
   );
   const unreadRootsKey = unreadOnly ? [...unreadRoots].sort().join(',') : '';
 
+  // Saved groups (tabs above the list). Inside a group the list is arranged by phase.
+  const sessionGroups = useAtomValue(sessionGroupsAtom);
+  const activeGroup = useAtomValue(activeSessionGroupAtom);
+  const setActiveGroup = useSetAtom(setActiveSessionGroupAtom);
+  const createGroup = useSetAtom(createSessionGroupAtom);
+  const updateGroup = useSetAtom(updateSessionGroupAtom);
+  const deleteGroup = useSetAtom(deleteSessionGroupAtom);
+  const moveGroup = useSetAtom(moveSessionGroupAtom);
+  const toggleGroupPhase = useSetAtom(toggleSessionGroupPhaseAtom);
+  const rememberGroupSession = useSetAtom(rememberSessionGroupSessionAtom);
+  const trackerItemsMap = useAtomValue(trackerItemsMapAtom);
+  const childrenByParent = useMemo(() => childrenByParentIndex(sessionRegistry), [sessionRegistry]);
+  const groupContext = useMemo<SessionGroupContext>(() => {
+    // Both directions of the tracker link, worked out once per item per registry change.
+    const linkedCache = new Map<string, ReadonlySet<string>>();
+    return {
+      registry: sessionRegistry,
+      linkedSessionIds: (trackerItemId: string) => {
+        let ids = linkedCache.get(trackerItemId);
+        if (!ids) {
+          const item = trackerItemsMap.get(trackerItemId);
+          ids = new Set(item ? resolveLinkedSessions(item, sessionRegistry).map(s => s.id) : []);
+          linkedCache.set(trackerItemId, ids);
+        }
+        return ids;
+      },
+    };
+  }, [sessionRegistry, trackerItemsMap]);
+  const savedGroupRuleKey = activeGroup
+    ? `${activeGroup.id}:${activeGroup.kind}:${activeGroup.tags.join(',')}:${activeGroup.trackerItemId ?? ''}`
+    : '';
+
   const togglePhaseFilter = (phase: SessionPhase) => {
     setHiddenPhases(prev => prev.includes(phase) ? prev.filter(p => p !== phase) : [...prev, phase]);
   };
@@ -837,7 +918,7 @@ const SessionHistoryComponent: React.FC = () => {
   // a content search is active, this effect leaves `sessions` (already populated by
   // executeSearch) alone instead of clobbering it.
   useEffect(() => {
-    const filterKey = `${searchQuery}|${tagFilter.tags.join(',')}|${hiddenPhases.join(',')}|${mode}|${unreadRootsKey}`;
+    const filterKey = `${searchQuery}|${tagFilter.tags.join(',')}|${hiddenPhases.join(',')}|${mode}|${unreadRootsKey}|${savedGroupRuleKey}`;
     const userFilterInputsChanged = prevSessionFilterKeyRef.current !== filterKey;
     prevSessionFilterKeyRef.current = filterKey;
 
@@ -850,7 +931,9 @@ const SessionHistoryComponent: React.FC = () => {
 
     // Filter out sessions that belong to worktrees (they're shown in WorktreeGroup instead)
     // But keep standalone worktree sessions that should appear as WorktreeSingle
-    const sessionsToFilter = allSessions;
+    const sessionsToFilter = activeGroup
+      ? allSessions.filter(session => rootMatchesGroup(session, activeGroup, groupContext, childrenByParent))
+      : allSessions;
 
     const activeTags = tagFilter.tags;
     const hasTagFilter = activeTags.length > 0;
@@ -882,7 +965,7 @@ const SessionHistoryComponent: React.FC = () => {
       return true;
     });
     setSessions(filtered.sort(compareSessionOrder));
-  }, [searchQuery, tagFilter.tags, hiddenPhases, allSessions, mode, compareSessionOrder, sessionRegistry, contentSearchTriggered, titleReveal, unreadOnly, unreadRoots, unreadRootsKey]);
+  }, [searchQuery, tagFilter.tags, hiddenPhases, allSessions, mode, compareSessionOrder, sessionRegistry, contentSearchTriggered, titleReveal, unreadOnly, unreadRoots, unreadRootsKey, activeGroup, savedGroupRuleKey, groupContext, childrenByParent]);
 
   useEffect(() => {
     const commitOrderMap = (nextMap: Map<string, number>) => {
@@ -1201,6 +1284,11 @@ const SessionHistoryComponent: React.FC = () => {
   }, [updatedSession]);
 
   const handleToggleGroup = (groupName: string) => {
+    const phase = parsePhaseGroupKey(groupName);
+    if (phase && activeGroup) {
+      toggleGroupPhase({ id: activeGroup.id, phase });
+      return;
+    }
     if (collapsedGroups.includes(groupName)) {
       onCollapsedGroupsChange(collapsedGroups.filter(g => g !== groupName));
     } else {
@@ -2383,6 +2471,27 @@ const SessionHistoryComponent: React.FC = () => {
       }
     }
 
+    // Inside a saved group, rows sit under phase headings instead of dates.
+    // Pinning does not lift a row out of its phase here.
+    if (activeGroup) {
+      const phaseOfItem = (item: UnifiedListItem): SessionGroupPhaseKey => {
+        switch (item.type) {
+          case 'session':
+          case 'workstream':
+            return sessionGroupPhaseOf(item.session, sessionRegistry);
+          case 'worktree':
+            return mostActivePhase(item.sessions.map(session => sessionGroupPhaseOf(session, sessionRegistry)));
+          default:
+            return 'unphased';
+        }
+      };
+      const phaseResult: Record<string, UnifiedListItem[]> = {};
+      for (const [phase, phaseItems] of bucketByPhase([...pinnedItems, ...items], phaseOfItem)) {
+        phaseResult[phaseGroupKey(phase)] = phaseItems.sort(compareUnifiedItems);
+      }
+      return phaseResult as Record<SessionListGroupKey, UnifiedListItem[]>;
+    }
+
     // Group non-pinned items into time buckets
     const groups: Record<TimeGroupKey, UnifiedListItem[]> = {
       'Today': [],
@@ -2439,7 +2548,70 @@ const SessionHistoryComponent: React.FC = () => {
     }
 
     return result as Record<SessionListGroupKey, UnifiedListItem[]>;
-  }, [sessions, worktreeGroupsData, timeSortBy, sortBy, manualOrder, worktreeCache, workstreamChildrenCache, sessionTreeIndex, blitzCache, superLoops, showArchived, isMetaAgentEnabled, getDisplayedOrderRank, getDisplayedOrderTimestamp, compareSessionOrder, compareUnifiedItems]);
+  }, [sessions, worktreeGroupsData, timeSortBy, sortBy, manualOrder, worktreeCache, workstreamChildrenCache, sessionTreeIndex, blitzCache, superLoops, showArchived, isMetaAgentEnabled, getDisplayedOrderRank, getDisplayedOrderTimestamp, compareSessionOrder, compareUnifiedItems, activeGroup, sessionRegistry]);
+
+  // Tab counts: root rows that are not complete, in All and in each group.
+  const groupTabCounts = useMemo(() => {
+    const byGroup = new Map<string, number>();
+    for (const group of sessionGroups) {
+      byGroup.set(group.id, countOpenRootsInGroup(allSessions, group, groupContext, childrenByParent));
+    }
+    return { all: countOpenRootsInGroup(allSessions, null, groupContext, childrenByParent), byGroup };
+  }, [sessionGroups, allSessions, groupContext, childrenByParent]);
+
+  const countDraftMatches = useCallback((draft: SessionGroupDraft) => {
+    const probe: SessionGroup = { ...draft, id: '', collapsedPhases: [] };
+    let count = 0;
+    for (const session of allSessions) {
+      if (rootMatchesGroup(session, probe, groupContext, childrenByParent)) count++;
+    }
+    return count;
+  }, [allSessions, groupContext, childrenByParent]);
+
+  const trackerGroupLabel = useCallback((group: SessionGroup) => {
+    const item = group.trackerItemId ? trackerItemsMap.get(group.trackerItemId) : undefined;
+    return (item && getRecordTitle(item).trim()) || group.trackerItemLabel || 'Tracker item';
+  }, [trackerItemsMap]);
+
+  // Switching to a group reopens the session last open in it, if it still exists.
+  const handleSelectGroup = useCallback((groupId: string | null) => {
+    setActiveGroup(groupId);
+    const group = groupId ? sessionGroups.find(g => g.id === groupId) : null;
+    const lastId = group?.lastSessionId;
+    if (lastId && lastId !== activeSessionId) {
+      const last = sessionRegistry.get(lastId);
+      if (last && !last.isArchived) onSessionSelect?.(lastId);
+    }
+  }, [setActiveGroup, sessionGroups, activeSessionId, sessionRegistry, onSessionSelect]);
+
+  const handleDeleteGroup = useCallback(async (group: SessionGroup) => {
+    const confirmed = await requestConfirmation({
+      title: 'Delete group',
+      message: `Delete the group "${group.name}"? Its sessions are not changed.`,
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (confirmed) deleteGroup(group.id);
+  }, [deleteGroup]);
+
+  // Remember the session open in the current group, when it belongs to the group.
+  const activeGroupId = activeGroup?.id;
+  useEffect(() => {
+    if (!activeGroup || !activeSessionId) return;
+    const active = sessionRegistry.get(activeSessionId);
+    if (!active) return;
+    const root = sessionRegistry.get(sessionTreeRootId(activeSessionId, sessionRegistry)) ?? active;
+    if (!rootMatchesGroup(root, activeGroup, groupContext, childrenByParent)) return;
+    rememberGroupSession({ id: activeGroup.id, sessionId: activeSessionId });
+    // Runs when the open session or the tab changes, not on every registry update.
+  }, [activeGroupId, activeSessionId, rememberGroupSession]);
+
+  // Phase headings fold per group; date headings use the list's own folded set.
+  const isListGroupExpanded = useCallback((groupKey: string) => {
+    const phase = parsePhaseGroupKey(groupKey);
+    if (phase && activeGroup) return !activeGroup.collapsedPhases.includes(phase);
+    return !collapsedGroups.includes(groupKey);
+  }, [activeGroup, collapsedGroups]);
 
   const groupKeys = useMemo(
     () => Object.keys(groupedItems) as SessionListGroupKey[],
@@ -2457,7 +2629,7 @@ const SessionHistoryComponent: React.FC = () => {
   const workstreamTrees = useMemo(() => {
     const trees: { key: string; rows: SessionItem[] }[] = [];
     for (const groupKey of groupKeys) {
-      if (collapsedGroups.includes(groupKey)) continue;
+      if (!isListGroupExpanded(groupKey)) continue;
       for (const item of groupedItems[groupKey]) {
         if (item.type !== 'workstream') continue;
         const root = sessionRegistry.get(item.session.id) ?? item.session;
@@ -2465,7 +2637,7 @@ const SessionHistoryComponent: React.FC = () => {
       }
     }
     return trees;
-  }, [groupKeys, groupedItems, collapsedGroups, sessionRegistry]);
+  }, [groupKeys, groupedItems, isListGroupExpanded, sessionRegistry]);
   const workstreamTreeRows = useVisibleSessionTreeRows(workstreamTrees, activeSessionId, workspacePath);
 
   // Every parent with children in the list, expanded or not, for Collapse all / Expand all.
@@ -2494,7 +2666,7 @@ const SessionHistoryComponent: React.FC = () => {
     const flat: FlatVirtuosoItem[] = [];
     for (const groupKey of groupKeys) {
       const items = groupedItems[groupKey];
-      const isExpanded = !collapsedGroups.includes(groupKey);
+      const isExpanded = isListGroupExpanded(groupKey);
       flat.push({ kind: 'group-header', key: `group:${groupKey}`, groupKey, itemCount: items.length, isExpanded });
       if (isExpanded) {
         for (const item of items) {
@@ -2509,7 +2681,7 @@ const SessionHistoryComponent: React.FC = () => {
       }
     }
     return flat;
-  }, [groupKeys, groupedItems, collapsedGroups, workstreamTreeRows]);
+  }, [groupKeys, groupedItems, isListGroupExpanded, workstreamTreeRows]);
 
   // Keep visual order ref in sync with the flattened list for shift-click range selection.
   // Must include ALL visible session IDs in exact visual order -- including sessions nested
@@ -2916,6 +3088,30 @@ const SessionHistoryComponent: React.FC = () => {
   const hasPhaseFilter = hiddenPhases.length > 0 && allSessions.length > 0;
   const hasUnreadFilter = unreadOnly && allSessions.length > 0;
 
+  // Buttons to the right of the search box: options, plus collapse or expand when the list nests.
+  const hasNestedSessions = allTreeParentIds.length > 0;
+  const anyTreeExpanded = [...workstreamTreeRows.values()].some(rows => rows.length > 1);
+  const searchControlsWidth = hasNestedSessions ? 72 : 36;
+
+  const sessionGroupTabs = (sessionGroups.length > 0 || allSessions.length > 0) ? (
+    <SessionGroupTabs
+      groups={sessionGroups}
+      activeGroup={activeGroup}
+      allCount={groupTabCounts.all}
+      groupCounts={groupTabCounts.byGroup}
+      countMatches={countDraftMatches}
+      trackerLabel={trackerGroupLabel}
+      onSelect={handleSelectGroup}
+      onCreate={(draft) => {
+        createGroup(draft);
+        track('session_group_created', { kind: draft.kind });
+      }}
+      onUpdate={(id, draft) => updateGroup({ id, ...draft })}
+      onDelete={handleDeleteGroup}
+      onMove={(id, direction) => moveGroup({ id, direction })}
+    />
+  ) : null;
+
   // Pre-render the "new session / worktree / terminal / blitz" dropdown so that
   // both the empty-state early-return AND the main return can mount it. Before
   // #306 this JSX lived only inside the main return; clicking the + button when
@@ -2940,7 +3136,7 @@ const SessionHistoryComponent: React.FC = () => {
     />
   );
 
-  if (sessions.length === 0 && !hasSearchQuery && !hasTagFilter && !hasPhaseFilter && !hasUnreadFilter) {
+  if (sessions.length === 0 && !hasSearchQuery && !hasTagFilter && !hasPhaseFilter && !hasUnreadFilter && sessionGroups.length === 0) {
     // No sessions at all - show simple empty state without search.
     // When a search or tag filter is active we fall through to the main render so
     // the search input and tag chips stay mounted -- otherwise the user can't
@@ -3064,12 +3260,14 @@ const SessionHistoryComponent: React.FC = () => {
         }
       />
       <div className="session-history-section-label px-3 py-1.5 text-[11px] font-semibold text-[var(--nim-text-faint)] uppercase tracking-wider border-b border-[var(--nim-border)] bg-[var(--nim-bg-secondary)] shrink-0">Agent Sessions</div>
+      {sessionGroupTabs}
       <div className="session-history-search px-3 py-2 border-b border-[var(--nim-border)] shrink-0 relative z-10">
         <input
           ref={searchInputRef}
           type="text"
-          className="session-history-search-input nim-input w-full px-3 py-2 pr-14 text-[13px] text-[var(--nim-text)] bg-[var(--nim-bg-secondary)] border border-[var(--nim-border)] rounded outline-none transition-colors duration-150 placeholder:text-[var(--nim-text-faint)] focus:border-[var(--nim-primary)] focus:bg-[var(--nim-bg)]"
-          placeholder="Search or type # to filter by tag..."
+          style={{ width: `calc(100% - ${searchControlsWidth}px)` }}
+          className="session-history-search-input nim-input px-3 py-2 pr-14 text-[13px] text-[var(--nim-text)] bg-[var(--nim-bg-secondary)] border border-[var(--nim-border)] rounded outline-none transition-colors duration-150 placeholder:text-[var(--nim-text-faint)] focus:border-[var(--nim-primary)] focus:bg-[var(--nim-bg)]"
+          placeholder={activeGroup ? `Search in ${activeGroup.name}...` : 'Search, or # for tags'}
           value={showTagDropdown
             ? (searchQuery ? searchQuery + ' ' : '') + '#' + tagQuery
             : searchQuery}
@@ -3140,7 +3338,8 @@ const SessionHistoryComponent: React.FC = () => {
         {(searchQuery || tagFilter.tags.length > 0 || showTagDropdown) && (
           <button
             type="button"
-            className="session-history-search-clear absolute right-5 top-1/2 -translate-y-1/2 flex items-center justify-center w-5 h-5 rounded text-[var(--nim-text-muted)] bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-[var(--nim-bg-hover)] hover:text-[var(--nim-text)]"
+            style={{ right: searchControlsWidth + 20 }}
+            className="session-history-search-clear absolute top-1/2 -translate-y-1/2 flex items-center justify-center w-5 h-5 rounded text-[var(--nim-text-muted)] bg-transparent border-none cursor-pointer transition-colors duration-150 hover:bg-[var(--nim-bg-hover)] hover:text-[var(--nim-text)]"
             onClick={() => {
               setSearchQuery('');
               setTagQuery('');
@@ -3159,7 +3358,8 @@ const SessionHistoryComponent: React.FC = () => {
         {showTagDropdown && (
           <div
             ref={tagDropdownRef}
-            className="session-history-tag-dropdown absolute left-3 right-3 top-full mt-1 bg-[var(--nim-bg-secondary)] border border-[var(--nim-border)] rounded shadow-lg z-[100] max-h-[220px] overflow-y-auto"
+            style={{ right: searchControlsWidth + 12 }}
+            className="session-history-tag-dropdown absolute left-3 top-full mt-1 bg-[var(--nim-bg-secondary)] border border-[var(--nim-border)] rounded shadow-lg z-[100] max-h-[220px] overflow-y-auto"
             data-testid="session-list-tag-dropdown"
           >
             {filteredTagOptions.length > 0 ? (
@@ -3187,13 +3387,15 @@ const SessionHistoryComponent: React.FC = () => {
           </div>
         )}
         {isSearching && (
-          <div className="session-history-search-status absolute right-12 top-1/2 -translate-y-1/2 text-xs text-[var(--nim-text-faint)] pointer-events-none">
+          <div style={{ right: searchControlsWidth + 48 }}
+            className="session-history-search-status absolute top-1/2 -translate-y-1/2 text-xs text-[var(--nim-text-faint)] pointer-events-none">
             {contentSearchTriggered ? 'Searching messages...' : 'Searching...'}
           </div>
         )}
         {!isSearching && searchQuery && !contentSearchTriggered && (
           <button
-            className="session-history-content-search-hint absolute right-12 top-1/2 -translate-y-1/2 text-xs text-[var(--nim-text-muted)] bg-transparent border-none cursor-pointer flex items-center gap-1 px-2 py-1 rounded transition-colors duration-150 hover:bg-[var(--nim-bg-hover)] hover:text-[var(--nim-primary)]"
+            style={{ right: searchControlsWidth + 48 }}
+            className="session-history-content-search-hint absolute top-1/2 -translate-y-1/2 text-xs text-[var(--nim-text-muted)] bg-transparent border-none cursor-pointer flex items-center gap-1 px-2 py-1 rounded transition-colors duration-150 hover:bg-[var(--nim-bg-hover)] hover:text-[var(--nim-primary)]"
             onClick={searchMessageContents}
             title="Press Tab to search message contents"
           >
@@ -3202,7 +3404,7 @@ const SessionHistoryComponent: React.FC = () => {
         )}
         {/* Search filters dropdown - only visible when content search is active */}
         {contentSearchTriggered && searchQuery && (
-          <div className="absolute right-12 top-1/2 -translate-y-1/2" ref={searchFiltersRef}>
+          <div className="absolute top-1/2 -translate-y-1/2" style={{ right: searchControlsWidth + 48 }} ref={searchFiltersRef}>
             <button
               className={`flex items-center justify-center w-5 h-5 rounded transition-all duration-150 ${
                 showSearchFilters || searchFilters.timeRange !== '30d' || searchFilters.direction !== 'all'
@@ -3265,8 +3467,36 @@ const SessionHistoryComponent: React.FC = () => {
             )}
           </div>
         )}
-        {/* Active tag filter chips - wraps below the input when present */}
-        {tagFilter.tags.length > 0 && (
+        <div className="absolute right-3 top-2 flex gap-1.5">
+        <SessionListOptionsMenu
+          countLabel={(() => {
+            const hasFilter = searchQuery.trim().length > 0 || tagFilter.tags.length > 0 || hasPhaseFilter || hasUnreadFilter || !!activeGroup;
+            const noun = `session${iosMatchCount === 1 ? '' : 's'}`;
+            return hasFilter ? `${sessions.length} of ${iosMatchCount} ${noun}` : `${iosMatchCount} ${noun}`;
+          })()}
+          countTitle={`${iosMatchCount} non-archived session${iosMatchCount === 1 ? '' : 's'} in this workspace (matches the iOS project list count)`}
+          unreadScopeKey={unreadScopeKey}
+          unreadOnly={unreadOnly}
+          onToggleUnread={() => setUnreadOnly(!unreadOnly)}
+          showArchived={showArchived}
+          onToggleArchived={() => { void toggleShowArchived(); }}
+          showPhases={!activeGroup}
+          hiddenPhases={hiddenPhases}
+          onTogglePhase={togglePhaseFilter}
+          sortBy={sortBy}
+          onSort={selectSortOption}
+          manualSortAvailable={!activeGroup}
+          compactRows={compactRows}
+          onToggleCompactRows={() => setCompactRows(!compactRows)}
+          showContextUsage={showContextUsage}
+          onToggleContextUsage={() => setShowContextUsage(!showContextUsage)}
+        />
+        {hasNestedSessions && (
+          <SessionListExpandToggle anyExpanded={anyTreeExpanded} onSetAllExpanded={setAllTreesExpanded} />
+        )}
+        </div>
+        {/* Active filter chips - wrap below the input when present */}
+        {(tagFilter.tags.length > 0 || unreadOnly || showArchived || (!activeGroup && hiddenPhases.length > 0)) && (
           <div
             className="session-history-tag-chips flex flex-wrap gap-1 mt-2"
             data-testid="session-list-tag-chips"
@@ -3284,150 +3514,21 @@ const SessionHistoryComponent: React.FC = () => {
                 <MaterialSymbol icon="close" size={12} />
               </button>
             ))}
+            {unreadOnly && (
+              <FilterChip label="Unread" onRemove={() => setUnreadOnly(false)} testId="session-list-chip-unread" />
+            )}
+            {showArchived && (
+              <FilterChip label="Archived" onRemove={() => { void toggleShowArchived(); }} testId="session-list-chip-archived" />
+            )}
+            {!activeGroup && hiddenPhases.length > 0 && (
+              <FilterChip
+                label={`Hiding ${SESSION_PHASE_COLUMNS.filter(c => hiddenPhases.includes(c.value)).map(c => c.label.toLowerCase()).join(', ')}`}
+                onRemove={() => setHiddenPhases([])}
+                testId="session-list-chip-phases"
+              />
+            )}
           </div>
         )}
-      </div>
-      <div className="session-history-filters flex items-center px-3 py-2 border-b border-[var(--nim-border)] gap-1.5 shrink-0">
-        <button
-          className={`session-history-archive-filter flex items-center justify-center px-1.5 py-1 text-xs rounded border border-[var(--nim-border)] bg-[var(--nim-bg-secondary)] text-[var(--nim-text-faint)] cursor-pointer transition-all duration-150 outline-none hover:bg-[var(--nim-bg-tertiary)] hover:border-[var(--nim-primary)] hover:text-[var(--nim-text)] [&_svg]:block ${showArchived ? 'bg-[var(--nim-primary)] border-[var(--nim-primary)] text-white hover:opacity-90' : ''}`}
-          onClick={toggleShowArchived}
-          title={showArchived ? 'Hide archived sessions' : 'Show archived sessions'}
-          aria-label={showArchived ? 'Hide archived sessions' : 'Show archived sessions'}
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M2 5h12M4 5v8a1 1 0 001 1h6a1 1 0 001-1V5" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M6 8h4" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round"/>
-          </svg>
-        </button>
-        <SessionListUnreadFilterButton scopeKey={unreadScopeKey} active={unreadOnly} onToggle={() => setUnreadOnly(!unreadOnly)} />
-        {allTreeParentIds.length > 0 && (
-          <>
-        <button
-          className="session-history-collapse-all flex items-center justify-center px-1 py-1 text-xs rounded border border-[var(--nim-border)] bg-[var(--nim-bg-secondary)] text-[var(--nim-text-faint)] cursor-pointer transition-all duration-150 outline-none hover:bg-[var(--nim-bg-tertiary)] hover:border-[var(--nim-primary)] hover:text-[var(--nim-text)]"
-          onClick={() => setAllTreesExpanded(false)}
-          title="Collapse all"
-          aria-label="Collapse all"
-        >
-          <MaterialSymbol icon="unfold_less" size={14} />
-        </button>
-        <button
-          className="session-history-expand-all flex items-center justify-center px-1 py-1 text-xs rounded border border-[var(--nim-border)] bg-[var(--nim-bg-secondary)] text-[var(--nim-text-faint)] cursor-pointer transition-all duration-150 outline-none hover:bg-[var(--nim-bg-tertiary)] hover:border-[var(--nim-primary)] hover:text-[var(--nim-text)]"
-          onClick={() => setAllTreesExpanded(true)}
-          title="Expand all"
-          aria-label="Expand all"
-        >
-          <MaterialSymbol icon="unfold_more" size={14} />
-        </button>
-          </>
-        )}
-        {(() => {
-          const hasFilter = searchQuery.trim().length > 0 || tagFilter.tags.length > 0 || hasPhaseFilter || hasUnreadFilter;
-          const visibleCount = sessions.length;
-          const totalLabel = `${iosMatchCount} non-archived session${iosMatchCount === 1 ? '' : 's'} in this workspace (matches the iOS project list count)`;
-          const title = hasFilter
-            ? `${visibleCount} of ${iosMatchCount} visible after current filters -- ${totalLabel}`
-            : totalLabel;
-          return (
-            <span
-              className="session-history-match-count text-[11px] text-[var(--nim-text-faint)] tabular-nums"
-              title={title}
-              data-testid="session-list-match-count"
-            >
-              {hasFilter
-                ? `${visibleCount} of ${iosMatchCount} session${iosMatchCount === 1 ? '' : 's'}`
-                : `${iosMatchCount} session${iosMatchCount === 1 ? '' : 's'}`}
-            </span>
-          );
-        })()}
-        <div className="session-history-sort-dropdown ml-auto relative">
-          <button
-            className={`session-history-sort-button flex items-center justify-center px-1.5 py-1 text-xs rounded border bg-[var(--nim-bg-secondary)] cursor-pointer transition-all duration-150 outline-none hover:bg-[var(--nim-bg-tertiary)] hover:border-[var(--nim-primary)] hover:text-[var(--nim-text)] [&_svg]:block ${sortBy === 'manual' ? 'border-[var(--nim-primary)] text-[var(--nim-primary)]' : 'border-[var(--nim-border)] text-[var(--nim-text-muted)]'}`}
-            onClick={toggleSortDropdown}
-            title={`Sorted by: ${SORT_LABELS[sortBy]}`}
-            aria-label="Sort sessions"
-          >
-            {sortButtonIcon}
-          </button>
-          {sortDropdownOpen && (
-            <div className="session-history-sort-menu absolute top-[calc(100%+4px)] right-0 min-w-[140px] bg-[var(--nim-bg)] border border-[var(--nim-border)] rounded overflow-hidden z-[100] shadow-[0_4px_12px_rgba(0,0,0,0.15)]">
-              <button
-                className={`session-history-sort-option flex items-center justify-between w-full px-3 py-2 text-[13px] border-none text-[var(--nim-text)] cursor-pointer transition-colors duration-150 text-left gap-2 hover:bg-[var(--nim-bg-hover)] [&>span]:flex-1 [&_svg]:shrink-0 [&_svg]:text-[var(--nim-primary)] ${sortBy === 'updated' ? 'bg-[var(--nim-bg-selected)] font-medium' : ''}`}
-                onClick={() => selectSortOption('updated')}
-              >
-                <span>Last Updated</span>
-                {sortBy === 'updated' && (
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M13 4L6 11L3 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                )}
-              </button>
-              <button
-                className={`session-history-sort-option flex items-center justify-between w-full px-3 py-2 text-[13px] border-none text-[var(--nim-text)] cursor-pointer transition-colors duration-150 text-left gap-2 hover:bg-[var(--nim-bg-hover)] [&>span]:flex-1 [&_svg]:shrink-0 [&_svg]:text-[var(--nim-primary)] ${sortBy === 'created' ? 'bg-[var(--nim-bg-selected)] font-medium' : ''}`}
-                onClick={() => selectSortOption('created')}
-              >
-                <span>Created</span>
-                {sortBy === 'created' && (
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M13 4L6 11L3 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                )}
-              </button>
-              {manualSortOption}
-              <div className="session-history-sort-divider border-t border-[var(--nim-border)]" />
-              <button
-                className={`session-history-compact-option flex items-center justify-between w-full px-3 py-2 text-[13px] border-none text-[var(--nim-text)] cursor-pointer transition-colors duration-150 text-left gap-2 hover:bg-[var(--nim-bg-hover)] [&>span]:flex-1 [&_svg]:shrink-0 [&_svg]:text-[var(--nim-primary)] ${compactRows ? 'bg-[var(--nim-bg-selected)] font-medium' : ''}`}
-                onClick={() => { setCompactRows(!compactRows); setSortDropdownOpen(false); }}
-                role="menuitemcheckbox"
-                aria-checked={compactRows}
-              >
-                <span>Compact rows</span>
-                {compactRows && (
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M13 4L6 11L3 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                )}
-              </button>
-              <button
-                className={`session-history-context-usage-option flex items-center justify-between w-full px-3 py-2 text-[13px] border-none text-[var(--nim-text)] cursor-pointer transition-colors duration-150 text-left gap-2 hover:bg-[var(--nim-bg-hover)] [&>span]:flex-1 [&_svg]:shrink-0 [&_svg]:text-[var(--nim-primary)] ${showContextUsage ? 'bg-[var(--nim-bg-selected)] font-medium' : ''}`}
-                onClick={() => { setShowContextUsage(!showContextUsage); setSortDropdownOpen(false); }}
-                role="menuitemcheckbox"
-                aria-checked={showContextUsage}
-              >
-                <span>Show context usage</span>
-                {showContextUsage && (
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M13 4L6 11L3 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                )}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-      <div
-        className="session-history-phase-filters flex flex-wrap items-center px-3 py-1.5 border-b border-[var(--nim-border)] gap-1 shrink-0"
-        data-testid="session-list-phase-filters"
-      >
-        {SESSION_PHASE_COLUMNS.map(col => {
-          const visible = !hiddenPhases.includes(col.value);
-          return (
-            <button
-              key={col.value}
-              type="button"
-              className={`session-history-phase-filter flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded border cursor-pointer transition-colors duration-150 outline-none ${visible ? 'border-[var(--nim-border)] bg-[var(--nim-bg-secondary)] text-[var(--nim-text)] hover:bg-[var(--nim-bg-tertiary)]' : 'border-dashed border-[var(--nim-border)] bg-transparent text-[var(--nim-text-faint)] hover:text-[var(--nim-text-muted)]'}`}
-              onClick={() => togglePhaseFilter(col.value)}
-              aria-pressed={visible}
-              title={visible ? `Hide ${col.label.toLowerCase()} sessions` : `Show ${col.label.toLowerCase()} sessions`}
-              data-testid={`session-list-phase-filter-${col.value}`}
-            >
-              <span
-                className="session-history-phase-filter-dot w-1.5 h-1.5 rounded-full shrink-0 border"
-                style={{ borderColor: col.color, backgroundColor: visible ? col.color : 'transparent' }}
-              />
-              {col.label}
-            </button>
-          );
-        })}
       </div>
       {(selectedSessionIds.size > 0 || selectedGroupIds.size > 0) && (
         <div className="session-history-bulk-actions flex items-center justify-between px-3 py-2 bg-[var(--nim-bg-selected)] border-b border-[var(--nim-border)] gap-2">
@@ -3480,6 +3581,13 @@ const SessionHistoryComponent: React.FC = () => {
               </button>
             </p>
           </div>
+        ) : groupKeys.length === 0 && activeGroup && !hasSearchQuery && !hasTagFilter && !hasPhaseFilter && !hasUnreadFilter ? (
+          <div className="session-history-empty flex flex-col items-center justify-center px-4 py-8 text-center text-[var(--nim-text-faint)] text-[13px]" data-testid="session-group-empty">
+            <p className="my-1">No sessions in this group</p>
+            <p className="session-history-empty-hint my-1 text-xs text-[var(--nim-text-faint)]">
+              {activeGroup.kind === 'tag' ? 'Sessions tagged with its tags appear here' : 'Sessions linked to its tracker item appear here'}
+            </p>
+          </div>
         ) : groupKeys.length === 0 && (hasSearchQuery || hasTagFilter || hasPhaseFilter || hasUnreadFilter) ? (
           // No results for the active search/tag/phase filter - offer a clear affordance
           <div className="session-history-empty flex flex-col items-center justify-center px-4 py-8 text-center text-[var(--nim-text-faint)] text-[13px]">
@@ -3530,6 +3638,8 @@ const SessionHistoryComponent: React.FC = () => {
                   );
                 }
                 if (entry.kind === 'group-header') {
+                  const headerPhase = parsePhaseGroupKey(entry.groupKey);
+                  const headerLabel = headerPhase ? SESSION_GROUP_PHASE_LABELS[headerPhase] : entry.groupKey;
                   // Render inline group header (same markup as CollapsibleGroup).
                   // Padding, not margin: Virtuoso measures the item box, and a child
                   // margin collapses outside it.
@@ -3539,14 +3649,18 @@ const SessionHistoryComponent: React.FC = () => {
                         className="collapsible-group-header flex items-center gap-2 w-full py-2 px-3 bg-transparent border-none cursor-pointer text-xs font-semibold text-nim-muted text-left transition-colors duration-150 hover:bg-nim-hover"
                         onClick={() => handleToggleGroup(entry.groupKey)}
                         aria-expanded={entry.isExpanded}
-                        aria-label={`${entry.groupKey} group, ${entry.isExpanded ? 'expanded' : 'collapsed'}`}
+                        aria-label={`${headerLabel} group, ${entry.isExpanded ? 'expanded' : 'collapsed'}`}
+                        data-testid={headerPhase ? `session-group-phase-${headerPhase}` : undefined}
                       >
                         <MaterialSymbol
                           icon="chevron_right"
                           size={12}
                           className={`collapsible-group-chevron shrink-0 text-nim-faint transition-transform duration-200 ${entry.isExpanded ? 'rotate-90' : ''}`}
                         />
-                        <span className="collapsible-group-title flex-1 overflow-hidden text-ellipsis whitespace-nowrap uppercase tracking-wide">{entry.groupKey}</span>
+                        {headerPhase && (
+                          <span className="shrink-0 w-[7px] h-[7px] rounded-full" style={{ backgroundColor: PHASE_DOT_COLORS[headerPhase] }} aria-hidden="true" />
+                        )}
+                        <span className="collapsible-group-title flex-1 overflow-hidden text-ellipsis whitespace-nowrap uppercase tracking-wide">{headerLabel}</span>
                         <span className="collapsible-group-count shrink-0 text-[0.625rem] text-nim-faint font-normal">{entry.itemCount}</span>
                       </button>
                     </div>
