@@ -21,7 +21,7 @@ import type { ReactNode } from 'react';
  * GUTTER_SECTION_ORDER and are the unit of drag-to-reorder (order is within a
  * section only).
  */
-export type GutterSection = 'modes' | 'panels' | 'indicators';
+export type GutterSection = 'modes' | 'workstreams' | 'panels' | 'indicators';
 
 /**
  * Metadata for a single gutter item — everything the context menu and the
@@ -77,11 +77,12 @@ export const HIDDEN_GUTTER_ITEMS_KEY = 'hiddenGutterItems';
 export const GUTTER_ITEM_ORDER_KEY = 'gutterItemOrder';
 
 /** Top-to-bottom render order of the sections, and the popover group order. */
-export const GUTTER_SECTION_ORDER: GutterSection[] = ['modes', 'panels', 'indicators'];
+export const GUTTER_SECTION_ORDER: GutterSection[] = ['modes', 'workstreams', 'panels', 'indicators'];
 
 /** Section headers shown in the customize popover. */
 export const GUTTER_SECTION_LABELS: Record<GutterSection, string> = {
   modes: 'Navigation Modes',
+  workstreams: 'Workstreams',
   panels: 'Panels',
   indicators: 'Indicators',
 };
