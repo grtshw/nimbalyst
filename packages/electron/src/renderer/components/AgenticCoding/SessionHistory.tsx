@@ -52,6 +52,7 @@ import { refreshSessionCountsAtom, activeSessionIdAtom as globalActiveSessionIdA
 import { collapsedGroupsAtom, compactRowsAtom, setCompactRowsAtom, showContextUsageAtom, setShowContextUsageAtom, sortOrderAtom, setCollapsedGroupsAtom, setSortOrderAtom, manualSessionOrderAtom, updateManualSessionOrderAtom, type SessionListSortOrder } from '../../store/atoms/agentMode';
 import { activeWorkstreamListScopeAtom, scopedSessionListRootAtom, workstreamListScopeTitleAtom } from '../../store/atoms/workstreamGutter';
 import { groupKey } from '../../store/atoms/workstreamGutterModel';
+import { WorkstreamHeaders } from './WorkstreamHeaders';
 import { compareManualOrder, manualOrderRanks, seedManualOrder } from './sessionHistoryOrder';
 import {
   activeSessionGroupAtom,
@@ -3275,6 +3276,7 @@ const SessionHistoryComponent: React.FC = () => {
       />
       <div className="session-history-section-label px-3 py-1.5 text-[11px] font-semibold text-[var(--nim-text-faint)] uppercase tracking-wider border-b border-[var(--nim-border)] bg-[var(--nim-bg-secondary)] shrink-0 truncate" data-testid="session-history-section-label">{listScopeTitle ?? 'Agent Sessions'}</div>
       {!listScope && sessionGroupTabs}
+      <WorkstreamHeaders workspacePath={workspacePath} />
       <div className="session-history-search px-3 py-2 border-b border-[var(--nim-border)] shrink-0 relative z-10">
         <input
           ref={searchInputRef}

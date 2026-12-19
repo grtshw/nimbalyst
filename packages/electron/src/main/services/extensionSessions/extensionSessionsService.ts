@@ -315,6 +315,7 @@ async function createOwnedWorkstream(
     hasBeenNamed: true,
     metadata: {
       isWorkstreamRoot: true,
+      ...(options.userWorkstream === true ? { userWorkstream: true } : {}),
       [SESSION_OWNER_KEY]: ownerFor(scope, ownerKey, false),
       [OWNER_METADATA_KEY]: plainObject(options.ownerMetadata) ?? {},
     },

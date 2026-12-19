@@ -13,6 +13,7 @@ import type {
   PanelContribution,
   SettingsRouteContribution,
   PanelGutterButtonProps,
+  PanelWorkstreamHeaderProps,
   PanelHostProps,
   SettingsPanelProps,
 } from '@nimbalyst/extension-sdk';
@@ -57,6 +58,7 @@ export type {
   SettingsRouteProjectTarget,
   PanelHostProps,
   PanelGutterButtonProps,
+  PanelWorkstreamHeaderProps,
   PanelHost,
   PanelAIContext,
   PanelExport,
@@ -147,6 +149,9 @@ export interface LoadedPanel {
 
   /** Optional settings component */
   settingsComponent?: ComponentType<PanelHostProps>;
+
+  /** Optional component above a single workstream's sessions */
+  workstreamHeader?: ComponentType<PanelWorkstreamHeaderProps>;
 }
 
 /** A resolved first-class settings route from a loaded extension. */

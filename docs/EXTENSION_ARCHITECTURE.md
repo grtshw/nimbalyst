@@ -689,7 +689,7 @@ Requires the `ai-sessions` permission (declared in the module's `permissions`). 
 | Method | Notes |
 | --- | --- |
 | `create({ ownerKey, name, provider, model, prompt?, effortLevel?, directive?, workstreamId?, createdBySessionId?, ownerMetadata?, routeChildUpdatesToOwner? })` | `directive` is stored as `metadata.sessionDirective` (appended to the system prompt, frozen at the first turn). It is rejected for providers that never read it: the chat providers (`claude`, `openai`, `lmstudio`), `claude-code-cli`, and extension-contributed agents (`providerAppliesSessionDirective` in `runtime/src/ai/server/agentCapabilities.ts`). `prompt` is queued and dispatched immediately. |
-| `createWorkstream({ ownerKey, name })` | An ordinary `session_type='workstream'` container, owned. |
+| `createWorkstream({ ownerKey, name, userWorkstream? })` | An ordinary `session_type='workstream'` container, owned. Pass `userWorkstream: true` when the user asked for it, so it keeps its own row while it holds one session. |
 | `sendPrompt(sessionId, prompt)` | Queued through the normal prompt queue; delivered when the session is idle. |
 | `getStatus` / `getResult` | Status, pending prompt, queued count; last assistant text and context fill. |
 | `listOwned({ key? })` | Roster with `hasPendingPrompt` and `queuedPromptCount` (unread signals). |

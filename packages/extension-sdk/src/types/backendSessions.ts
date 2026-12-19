@@ -129,6 +129,11 @@ export interface CreateOwnedWorkstreamOptions {
   /** Provider recorded on the container row. Defaults to `claude-code`. */
   provider?: string;
   ownerMetadata?: Record<string, unknown>;
+  /**
+   * The user asked for this workstream, so it keeps its own row in the session
+   * list even while it holds a single session. Defaults to false.
+   */
+  userWorkstream?: boolean;
 }
 
 export interface OwnedSessionStatusResult {
