@@ -413,6 +413,7 @@ interface PanelExport {
   component: React.ComponentType<PanelHostProps>;
   gutterButton?: React.ComponentType<PanelGutterButtonProps>;
   settingsComponent?: React.ComponentType<PanelHostProps>;
+  workstreamHeader?: React.ComponentType<PanelWorkstreamHeaderProps>;
 }
 ```
 

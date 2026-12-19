@@ -31,6 +31,7 @@ import type {
   LoadedPanel,
   PanelHostProps,
   PanelGutterButtonProps,
+  PanelWorkstreamHeaderProps,
   SettingsPanelProps,
   ChatCompletionOptions,
   ChatCompletionResult,
@@ -2177,6 +2178,7 @@ export class ExtensionLoader {
             component: panelExport.component as ComponentType<PanelHostProps>,
             gutterButton: panelExport.gutterButton as ComponentType<PanelGutterButtonProps> | undefined,
             settingsComponent: panelExport.settingsComponent as ComponentType<PanelHostProps> | undefined,
+            workstreamHeader: panelExport.workstreamHeader as ComponentType<PanelWorkstreamHeaderProps> | undefined,
           });
         } else {
           console.warn(

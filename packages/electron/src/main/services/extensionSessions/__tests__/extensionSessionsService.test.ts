@@ -138,6 +138,14 @@ describe('extension session broker scoping', () => {
     }
   });
 
+  it('marks a workstream as the user\'s own only when the extension says so', async () => {
+    const created = () => vi.mocked(AISessionsRepository.create).mock.lastCall![0] as { metadata: Record<string, unknown> };
+    await dispatchExtensionSessionsOp(scope, 'createWorkstream', { ownerKey: 'ada', name: 'Comments' });
+    expect(created().metadata).not.toHaveProperty('userWorkstream');
+    await dispatchExtensionSessionsOp(scope, 'createWorkstream', { ownerKey: 'ada', name: 'Comments', userWorkstream: true });
+    expect(created().metadata.userWorkstream).toBe(true);
+  });
+
   it('rejects a directive on providers that never read it, and leaves directive-less creates alone', async () => {
     const base = { ownerKey: 'ada', name: 'n', prompt: 'hi' };
     for (const [provider, model] of [['claude', 'claude-sonnet-4-5'], ['openai', 'gpt-5'], ['claude-code-cli', 'opus']]) {

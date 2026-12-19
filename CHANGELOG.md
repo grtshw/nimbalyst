@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 <!-- New features go here -->
 - Workstreams get their own buttons in the navigation gutter, in an order you set by dragging, with a badge when one needs you. Click one to show only its sessions in the list, and the Agent button to show them all again
+- Extension panels can show their own content above a workstream's sessions, such as the issue the work was started from
 
 ### Changed
 <!-- Changes to existing functionality go here -->

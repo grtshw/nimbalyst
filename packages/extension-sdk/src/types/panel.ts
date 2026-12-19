@@ -214,6 +214,13 @@ export interface PanelExport {
    * Receives PanelHostProps (same as main component).
    */
   settingsComponent?: ComponentType<PanelHostProps>;
+
+  /**
+   * Optional component rendered above the sessions while the session list
+   * shows a single workstream, for example the issue it was started from.
+   * Size it to its content; it spans the width of the list.
+   */
+  workstreamHeader?: ComponentType<PanelWorkstreamHeaderProps>;
 }
 
 // ============================================================================
@@ -228,6 +235,17 @@ export interface PanelHostProps {
    * Host service for panel-host communication.
    */
   host: PanelHost;
+}
+
+/**
+ * Props passed to a panel's `workstreamHeader`.
+ */
+export interface PanelWorkstreamHeaderProps extends PanelHostProps {
+  /**
+   * Session id of the workstream whose sessions the list is showing. The same
+   * id `createWorkstream` returns for a workstream an extension made.
+   */
+  workstreamId: string;
 }
 
 /**

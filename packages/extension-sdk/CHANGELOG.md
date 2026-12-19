@@ -24,6 +24,11 @@ The SDK is versioned independently of the Nimbalyst app. Each release declares i
 
 ## [Unreleased]
 
+### Added
+
+- `PanelExport.workstreamHeader`: a component shown above the sessions while the session list shows one workstream. It receives `host` and `workstreamId`.
+- `createWorkstream` accepts `userWorkstream`, so a workstream the user asked for keeps its own row while it holds one session.
+
 ## [0.8.0] - 2026-11-23
 
 Requires Nimbalyst 0.84.2. The project fields below take effect from the next app release after 0.84.3; on earlier apps `host.workspacePath` is undefined and an unnamed call still uses the on-screen project.

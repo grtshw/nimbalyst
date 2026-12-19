@@ -48,6 +48,7 @@ export type {
   LoadedPanel,
   PanelHostProps,
   PanelGutterButtonProps,
+  PanelWorkstreamHeaderProps,
   PanelHost,
   PanelAIContext,
   PanelExport,

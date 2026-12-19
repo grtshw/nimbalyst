@@ -6,7 +6,7 @@
  */
 
 import type { ComponentType } from 'react';
-import { getExtensionLoader, type LoadedPanel, type PanelHostProps, type PanelGutterButtonProps } from '@nimbalyst/runtime';
+import { getExtensionLoader, type LoadedPanel, type PanelHostProps, type PanelGutterButtonProps, type PanelWorkstreamHeaderProps } from '@nimbalyst/runtime';
 import { registerCommand, unregisterExtension } from '../commands/ExtensionCommandRegistry';
 import { store } from '@nimbalyst/runtime/store';
 import { prunePanelGutterBadges } from './panelGutterBadges';
@@ -68,6 +68,9 @@ export interface RegisteredPanel {
 
   /** Optional settings component for panel header */
   settingsComponent?: ComponentType<PanelHostProps>;
+
+  /** Optional component above a single workstream's sessions */
+  workstreamHeader?: ComponentType<PanelWorkstreamHeaderProps>;
 }
 
 // ============================================================================
@@ -217,6 +220,7 @@ function convertToRegisteredPanel(
     component: loaded.component,
     gutterButton: loaded.gutterButton,
     settingsComponent: loaded.settingsComponent,
+    workstreamHeader: loaded.workstreamHeader,
   };
 }
 

@@ -25,6 +25,8 @@ interface PanelContainerProps {
   onOpenFile: (path: string) => void;
   onOpenPanel: (panelId: string) => void;
   onClose: () => void;
+  /** Render the panel's `workstreamHeader` for this workstream instead of the panel itself. */
+  workstreamId?: string;
 }
 
 // ============================================================================
@@ -93,6 +95,7 @@ function PanelContainerInner({
   onOpenFile,
   onOpenPanel,
   onClose,
+  workstreamId,
 }: PanelContainerProps): JSX.Element {
   // Get the resolved theme (extension themes are resolved to 'light' or 'dark')
   const { theme } = useTheme();
@@ -163,7 +166,8 @@ function PanelContainerInner({
 
   // Subscribe to AI context changes and sync to atom
   useEffect(() => {
-    if (!panel.aiSupported || !host.ai) {
+    // The header shares the panel's id, so only the panel itself publishes context.
+    if (!panel.aiSupported || !host.ai || workstreamId) {
       return;
     }
 
@@ -191,7 +195,12 @@ function PanelContainerInner({
       unsubscribe();
       setExtensionPanelAIContext(null);
     };
-  }, [host, panel.id, panel.extensionId, panel.title, panel.aiSupported, setExtensionPanelAIContext]);
+  }, [host, panel.id, panel.extensionId, panel.title, panel.aiSupported, workstreamId, setExtensionPanelAIContext]);
+
+  if (workstreamId) {
+    const Header = panel.workstreamHeader;
+    return Header ? <Header key={`${workspacePath}:${workstreamId}`} host={host} workstreamId={workstreamId} /> : <></>;
+  }
 
   const PanelComponent = panel.component;
 
@@ -212,7 +221,9 @@ export function PanelContainer(props: PanelContainerProps): JSX.Element {
 
   return (
     <div
-      className="panel-container flex flex-col h-full w-full overflow-hidden"
+      className={props.workstreamId
+        ? 'panel-workstream-header shrink-0 w-full'
+        : 'panel-container flex flex-col h-full w-full overflow-hidden'}
       data-panel-id={props.panel.id}
       data-extension-id={props.panel.extensionId}
       data-theme={theme}

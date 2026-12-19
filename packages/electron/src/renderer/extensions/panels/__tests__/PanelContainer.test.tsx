@@ -13,8 +13,9 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, act } from '@testing-library/react';
-import { Provider, useAtomValue } from 'jotai';
+import { render, act, fireEvent } from '@testing-library/react';
+import { createStore, Provider, useAtomValue } from 'jotai';
+import type { PanelWorkstreamHeaderProps } from '@nimbalyst/extension-sdk';
 
 const mocks = vi.hoisted(() => ({ storageThrows: false }));
 
@@ -98,6 +99,36 @@ describe('PanelContainer error containment', () => {
     } finally {
       consoleError.mockRestore();
     }
+  });
+});
+
+describe('PanelContainer workstream header', () => {
+  beforeEach(() => {
+    mocks.storageThrows = false;
+  });
+
+  it('renders the header for the workstream, not the panel, and publishes no AI context', async () => {
+    const store = createStore();
+    const onOpenPanel = vi.fn();
+    const Header = ({ host, workstreamId }: PanelWorkstreamHeaderProps) => (
+      <button onClick={() => host.openPanel(host.panelId)}>{workstreamId}</button>
+    );
+    const view = render(
+      <Provider store={store}>
+        <PanelContainer
+          panel={{ ...panel, workstreamHeader: Header }}
+          workspacePath="/ws"
+          workstreamId="ws-1"
+          onOpenFile={() => {}}
+          onOpenPanel={onOpenPanel}
+          onClose={() => {}}
+        />
+      </Provider>
+    );
+    fireEvent.click(view.getByText('ws-1'));
+    expect(onOpenPanel).toHaveBeenCalledWith(panel.id);
+    expect(view.queryByTestId('recording-panel')).toBeNull();
+    expect(store.get(extensionPanelAIContextAtom)).toBeNull();
   });
 });
 

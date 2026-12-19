@@ -332,8 +332,22 @@ export const panels = {
 
     // Optional: Settings component in panel header
     settingsComponent: MyPanelSettings,
+
+    // Optional: Shown above the sessions of a single workstream
+    workstreamHeader: MyWorkstreamHeader,
   },
 };
+```
+
+### Workstream Header
+
+Shown at the top of the session list while the list is narrowed to one workstream, for example the issue the workstream was started from. It receives the same `host` as the panel, plus `workstreamId`, the id `createWorkstream` returns. Return `null` to show nothing.
+
+```typescript
+function MyWorkstreamHeader({ host, workstreamId }: PanelWorkstreamHeaderProps) {
+  const issue = host.storage.get<{ title: string }>(`issue:${workstreamId}`);
+  return issue ? <button onClick={() => host.openPanel(host.panelId)}>{issue.title}</button> : null;
+}
 ```
 
 ### Custom Gutter Button
