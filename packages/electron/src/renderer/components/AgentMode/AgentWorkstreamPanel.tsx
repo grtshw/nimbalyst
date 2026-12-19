@@ -139,7 +139,7 @@ export interface AgentWorkstreamPanelProps {
   workstreamType: WorkstreamType;
   isActive: boolean;
   onFileOpen?: (filePath: string) => Promise<void>;
-  onAddSessionToWorktree?: (worktreeId: string) => Promise<void>;
+  onAddSessionToWorktree?: (worktreeId: string) => Promise<unknown>;
   onCreateWorktreeSession?: (worktreeId: string) => Promise<string | null>;
   /** Callback when a worktree is archived */
   onWorktreeArchived?: () => void;

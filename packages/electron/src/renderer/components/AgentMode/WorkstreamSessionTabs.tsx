@@ -36,7 +36,7 @@ export interface WorkstreamSessionTabsProps {
   onSessionSelect: (sessionId: string) => void;
   onFileClick?: (filePath: string) => void;
   worktreeId?: string | null; // If set, this is a worktree session (add sessions to worktree, not convert to workstream)
-  onAddSessionToWorktree?: (worktreeId: string) => Promise<void>; // Callback to add session to worktree
+  onAddSessionToWorktree?: (worktreeId: string) => Promise<unknown>; // Callback to add session to worktree
   onCreateWorktreeSession?: (worktreeId: string) => Promise<string | null>; // Callback to create session in worktree (returns session ID)
   onSessionArchive?: (sessionId: string) => void; // Callback to archive a session
   onSessionUnarchive?: (sessionId: string) => void; // Callback to unarchive a session

@@ -81,12 +81,17 @@ export const activeWorkstreamListScopeAtom = atomFamily((workspacePath: string) 
   }),
 );
 
-/** Title of the workstream the session list shows, or `null` for every session. */
-export const workstreamListScopeTitleAtom = atomFamily((workspacePath: string) =>
-  atom<string | null>((get) => {
+/** The gutter button the session list is narrowed to, or `null` for every session. */
+export const workstreamListScopeButtonAtom = atomFamily((workspacePath: string) =>
+  atom<WorkstreamGutterButton | null>((get) => {
     const key = get(activeWorkstreamListScopeAtom(workspacePath));
-    return get(workstreamGutterButtonsAtom(workspacePath)).find((button) => button.key === key)?.title ?? null;
+    return get(workstreamGutterButtonsAtom(workspacePath)).find((button) => button.key === key) ?? null;
   }),
+);
+
+/** Its title. */
+export const workstreamListScopeTitleAtom = atomFamily((workspacePath: string) =>
+  atom((get) => get(workstreamListScopeButtonAtom(workspacePath))?.title ?? null),
 );
 
 /** The session list's rows, narrowed to one workstream while a gutter button scopes it. */
