@@ -33,6 +33,7 @@ import { MaterialSymbol, ProviderIcon } from '@nimbalyst/runtime';
 import type { SessionMeta } from '@nimbalyst/runtime';
 import {
   sessionsByPhaseAtom,
+  sessionKanbanScopeAtom,
   sessionKanbanFilterAtom,
   sessionKanbanTotalCountAtom,
   sessionKanbanTagsAtom,
@@ -1296,6 +1297,16 @@ export const SessionKanbanBoard: React.FC<SessionKanbanBoardProps> = ({ onSessio
   // Multi-selection state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const lastClickedIdRef = useRef<string | null>(null);
+
+  // Cards selected before the board switched workstream are no longer shown,
+  // so a keyboard move must not reach them.
+  const scope = useAtomValue(sessionKanbanScopeAtom);
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setFocusedCardId(null);
+    setPeekCardId(null);
+    lastClickedIdRef.current = null;
+  }, [scope]);
 
   // Collapsible column state
   const [collapsedColumns, setCollapsedColumns] = useState<Set<SessionPhaseKey>>(new Set());
