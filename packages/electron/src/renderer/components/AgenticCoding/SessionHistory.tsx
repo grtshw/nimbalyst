@@ -32,7 +32,6 @@ import { withSlowCheckNotice } from '../../utils/withSlowCheckNotice';
 import { KeyboardShortcuts, getShortcutDisplay } from '../../../shared/KeyboardShortcuts';
 import { MaterialSymbol } from '@nimbalyst/runtime/ui/icons/MaterialSymbol';
 import {
-  sessionListRootAtom,
   sessionListLoadingAtom,
   showArchivedSessionsAtom,
   refreshSessionListAtom,
@@ -51,6 +50,8 @@ import { useGitRepoProbe } from '../../hooks/useGitRepoProbe';
 import { setTreeExpandedForAtom } from '../../store/atoms/workstreamState';
 import { refreshSessionCountsAtom, activeSessionIdAtom as globalActiveSessionIdAtom, sessionPinnedUpdateAtom, createWorkstreamAtom, sessionListUnreadIdsAtom } from '../../store/atoms/sessions';
 import { collapsedGroupsAtom, compactRowsAtom, setCompactRowsAtom, showContextUsageAtom, setShowContextUsageAtom, sortOrderAtom, setCollapsedGroupsAtom, setSortOrderAtom, manualSessionOrderAtom, updateManualSessionOrderAtom, type SessionListSortOrder } from '../../store/atoms/agentMode';
+import { activeWorkstreamListScopeAtom, scopedSessionListRootAtom, workstreamListScopeTitleAtom } from '../../store/atoms/workstreamGutter';
+import { groupKey } from '../../store/atoms/workstreamGutterModel';
 import { compareManualOrder, manualOrderRanks, seedManualOrder } from './sessionHistoryOrder';
 import {
   recentlyRenamedSessionAtom,
@@ -364,7 +365,7 @@ const SessionHistoryComponent: React.FC = () => {
   // === Atom subscriptions for session list ===
   // Use sessionListRootAtom to only show root sessions (not children of workstreams)
   const selectedRemoteHost = useAtomValue(selectedMachineAtom(workspacePath));
-  const allSessionsFromAtom = useAtomValue(sessionListRootAtom);
+  const allSessionsFromAtom = useAtomValue(scopedSessionListRootAtom(workspacePath));
   const atomLoading = useAtomValue(sessionListLoadingAtom);
   const showArchivedAtom = useAtomValue(showArchivedSessionsAtom);
   const setShowArchivedAtom = useSetAtom(showArchivedSessionsAtom);
@@ -430,6 +431,9 @@ const SessionHistoryComponent: React.FC = () => {
     : null;
 
   // Use atom sessions directly - no conversion needed
+  // Set while a gutter button narrows the list to its workstream.
+  const listScope = useAtomValue(activeWorkstreamListScopeAtom(workspacePath));
+  const listScopeTitle = useAtomValue(workstreamListScopeTitleAtom(workspacePath));
   const allSessions = allSessionsFromAtom;
 
   // Count of sessions matching the iOS project list definition: same workspace,
@@ -759,6 +763,12 @@ const SessionHistoryComponent: React.FC = () => {
             searchResults = searchResults.filter((session: SessionItem) => !session.worktreeId);
           }
 
+          const scope = store.get(activeWorkstreamListScopeAtom(workspacePath));
+          if (scope) {
+            const registry = store.get(sessionRegistryAtom);
+            searchResults = searchResults.filter((session) => groupKey(session.id, registry) === scope);
+          }
+
           setSessions(searchResults);
         }
       },
@@ -837,7 +847,7 @@ const SessionHistoryComponent: React.FC = () => {
   // a content search is active, this effect leaves `sessions` (already populated by
   // executeSearch) alone instead of clobbering it.
   useEffect(() => {
-    const filterKey = `${searchQuery}|${tagFilter.tags.join(',')}|${hiddenPhases.join(',')}|${mode}|${unreadRootsKey}`;
+    const filterKey = `${searchQuery}|${tagFilter.tags.join(',')}|${hiddenPhases.join(',')}|${mode}|${listScope ?? ''}|${unreadRootsKey}`;
     const userFilterInputsChanged = prevSessionFilterKeyRef.current !== filterKey;
     prevSessionFilterKeyRef.current = filterKey;
 
@@ -882,7 +892,7 @@ const SessionHistoryComponent: React.FC = () => {
       return true;
     });
     setSessions(filtered.sort(compareSessionOrder));
-  }, [searchQuery, tagFilter.tags, hiddenPhases, allSessions, mode, compareSessionOrder, sessionRegistry, contentSearchTriggered, titleReveal, unreadOnly, unreadRoots, unreadRootsKey]);
+  }, [searchQuery, tagFilter.tags, hiddenPhases, allSessions, listScope, mode, compareSessionOrder, sessionRegistry, contentSearchTriggered, titleReveal, unreadOnly, unreadRoots, unreadRootsKey]);
 
   useEffect(() => {
     const commitOrderMap = (nextMap: Map<string, number>) => {
@@ -2369,7 +2379,7 @@ const SessionHistoryComponent: React.FC = () => {
     }
 
     // Add Super Loops as grouped items
-    for (const loop of superLoops) {
+    for (const loop of listScope ? [] : superLoops) {
       const timestamp = timestampField === 'updatedAt' ? loop.updatedAt : loop.createdAt;
       const loopSessions = worktreeGroupsData.get(loop.worktreeId)?.sessions ?? [];
       const rank = loopSessions.length > 0
@@ -2439,7 +2449,7 @@ const SessionHistoryComponent: React.FC = () => {
     }
 
     return result as Record<SessionListGroupKey, UnifiedListItem[]>;
-  }, [sessions, worktreeGroupsData, timeSortBy, sortBy, manualOrder, worktreeCache, workstreamChildrenCache, sessionTreeIndex, blitzCache, superLoops, showArchived, isMetaAgentEnabled, getDisplayedOrderRank, getDisplayedOrderTimestamp, compareSessionOrder, compareUnifiedItems]);
+  }, [sessions, worktreeGroupsData, timeSortBy, sortBy, manualOrder, worktreeCache, workstreamChildrenCache, sessionTreeIndex, blitzCache, superLoops, listScope, showArchived, isMetaAgentEnabled, getDisplayedOrderRank, getDisplayedOrderTimestamp, compareSessionOrder, compareUnifiedItems]);
 
   const groupKeys = useMemo(
     () => Object.keys(groupedItems) as SessionListGroupKey[],
@@ -2457,7 +2467,7 @@ const SessionHistoryComponent: React.FC = () => {
   const workstreamTrees = useMemo(() => {
     const trees: { key: string; rows: SessionItem[] }[] = [];
     for (const groupKey of groupKeys) {
-      if (collapsedGroups.includes(groupKey)) continue;
+      if (!listScope && collapsedGroups.includes(groupKey)) continue;
       for (const item of groupedItems[groupKey]) {
         if (item.type !== 'workstream') continue;
         const root = sessionRegistry.get(item.session.id) ?? item.session;
@@ -2465,7 +2475,7 @@ const SessionHistoryComponent: React.FC = () => {
       }
     }
     return trees;
-  }, [groupKeys, groupedItems, collapsedGroups, sessionRegistry]);
+  }, [groupKeys, groupedItems, collapsedGroups, listScope, sessionRegistry]);
   const workstreamTreeRows = useVisibleSessionTreeRows(workstreamTrees, activeSessionId, workspacePath);
 
   // Every parent with children in the list, expanded or not, for Collapse all / Expand all.
@@ -2494,8 +2504,9 @@ const SessionHistoryComponent: React.FC = () => {
     const flat: FlatVirtuosoItem[] = [];
     for (const groupKey of groupKeys) {
       const items = groupedItems[groupKey];
-      const isExpanded = !collapsedGroups.includes(groupKey);
-      flat.push({ kind: 'group-header', key: `group:${groupKey}`, groupKey, itemCount: items.length, isExpanded });
+      // One workstream needs no date headings, and a folded one must not hide it.
+      const isExpanded = !!listScope || !collapsedGroups.includes(groupKey);
+      if (!listScope) flat.push({ kind: 'group-header', key: `group:${groupKey}`, groupKey, itemCount: items.length, isExpanded });
       if (isExpanded) {
         for (const item of items) {
           if (item.type === 'workstream') {
@@ -2509,7 +2520,7 @@ const SessionHistoryComponent: React.FC = () => {
       }
     }
     return flat;
-  }, [groupKeys, groupedItems, collapsedGroups, workstreamTreeRows]);
+  }, [groupKeys, groupedItems, collapsedGroups, listScope, workstreamTreeRows]);
 
   // Keep visual order ref in sync with the flattened list for shift-click range selection.
   // Must include ALL visible session IDs in exact visual order -- including sessions nested
@@ -3063,7 +3074,7 @@ const SessionHistoryComponent: React.FC = () => {
           </>
         }
       />
-      <div className="session-history-section-label px-3 py-1.5 text-[11px] font-semibold text-[var(--nim-text-faint)] uppercase tracking-wider border-b border-[var(--nim-border)] bg-[var(--nim-bg-secondary)] shrink-0">Agent Sessions</div>
+      <div className="session-history-section-label px-3 py-1.5 text-[11px] font-semibold text-[var(--nim-text-faint)] uppercase tracking-wider border-b border-[var(--nim-border)] bg-[var(--nim-bg-secondary)] shrink-0 truncate" data-testid="session-history-section-label">{listScopeTitle ?? 'Agent Sessions'}</div>
       <div className="session-history-search px-3 py-2 border-b border-[var(--nim-border)] shrink-0 relative z-10">
         <input
           ref={searchInputRef}

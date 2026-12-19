@@ -14,11 +14,14 @@ import { atomFamily } from '../debug/atomFamilyRegistry';
 import {
   agentSessionAttentionAtom,
   sessionListLoadedWorkspaceAtom,
+  sessionListRootAtom,
   sessionRegistryAtom,
 } from './sessions';
+import { selectedMachineAtom } from './remoteMachines';
 import { superLoopRegistryAtom } from './superLoop';
 import {
   attentionByGroup,
+  groupKey,
   normalizeWorkstreamGutter,
   reconcileWorkstreamGutter,
   resolvePins,
@@ -60,6 +63,40 @@ export const workstreamGutterButtonsAtom = atomFamily((workspacePath: string) =>
       const entry = attention.get(pin.key);
       return { ...pin, attention: entry?.state ?? null, attentionCount: entry?.count ?? 0 };
     });
+  }),
+);
+
+/** Group key the session list was narrowed to by clicking a gutter button. Not saved. */
+export const workstreamListScopeAtom = atomFamily((_workspacePath: string) => atom<string | null>(null));
+
+/**
+ * The workstream the session list shows, or `null` for every session. Taking
+ * a button out of the gutter, or looking at another machine, lifts the scope.
+ */
+export const activeWorkstreamListScopeAtom = atomFamily((workspacePath: string) =>
+  atom<string | null>((get) => {
+    const key = get(workstreamListScopeAtom(workspacePath));
+    if (!key || get(selectedMachineAtom(workspacePath))) return null;
+    return get(workstreamGutterButtonsAtom(workspacePath)).some((button) => button.key === key) ? key : null;
+  }),
+);
+
+/** Title of the workstream the session list shows, or `null` for every session. */
+export const workstreamListScopeTitleAtom = atomFamily((workspacePath: string) =>
+  atom<string | null>((get) => {
+    const key = get(activeWorkstreamListScopeAtom(workspacePath));
+    return get(workstreamGutterButtonsAtom(workspacePath)).find((button) => button.key === key)?.title ?? null;
+  }),
+);
+
+/** The session list's rows, narrowed to one workstream while a gutter button scopes it. */
+export const scopedSessionListRootAtom = atomFamily((workspacePath: string) =>
+  atom((get) => {
+    const sessions = get(sessionListRootAtom);
+    const key = get(activeWorkstreamListScopeAtom(workspacePath));
+    if (!key) return sessions;
+    const registry = get(sessionRegistryAtom);
+    return sessions.filter((session) => groupKey(session.id, registry) === key);
   }),
 );
 

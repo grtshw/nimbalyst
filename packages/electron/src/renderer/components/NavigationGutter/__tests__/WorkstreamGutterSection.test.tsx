@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { atom, createStore, Provider as JotaiProvider } from 'jotai';
 import type { SessionMeta } from '@nimbalyst/runtime/ai/adapters/sessionStore';
-import { sessionListLoadedWorkspaceAtom, sessionRegistryAtom } from '../../../store/atoms/sessions';
-import { setWorktreeActiveSessionAtom } from '../../../store/atoms/workstreamState';
+import { sessionListLoadedWorkspaceAtom, sessionListWorkspaceAtom, sessionRegistryAtom, setSelectedWorkstreamAtom } from '../../../store/atoms/sessions';
+import { initWorkstreamState, setWorktreeActiveSessionAtom } from '../../../store/atoms/workstreamState';
+import { scopedSessionListRootAtom } from '../../../store/atoms/workstreamGutter';
 
 const opened: string[] = [];
 vi.mock('../../../store/actions/sessionHistoryActions', () => ({
@@ -71,6 +72,8 @@ function dataTransfer(type: string, value: string, dropEffect = 'move') {
 
 beforeEach(() => {
   opened.length = 0;
+  initWorkstreamState(WORKSPACE);
+  Element.prototype.scrollIntoView = vi.fn();
   invoke.mockClear();
   (window as unknown as { electronAPI: unknown }).electronAPI = { invoke };
 });
@@ -137,5 +140,50 @@ describe('WorkstreamGutterSection', () => {
     act(() => { store.set(sessionListLoadedWorkspaceAtom, WORKSPACE); });
     expect(await screen.findByRole('button', { name: 'Open workstream Deploy' })).toBeDefined();
     expect(savedPins()).toEqual(['a']);
+  });
+
+  describe('narrowing the session list', () => {
+    const listed = (store: ReturnType<typeof createStore>) =>
+      store.get(scopedSessionListRootAtom(WORKSPACE)).map((s) => s.id).sort();
+
+    async function clickDeploy() {
+      const { store } = setup(
+        { pins: [{ sessionId: 'a' }], seen: ['session:a'], seededAt: NOW },
+        session('a', { sessionType: 'workstream', title: 'Deploy', childCount: 1 }),
+        session('a1', { parentSessionId: 'a' }),
+        session('other'),
+      );
+      const select = (id: string) => act(() => {
+        store.set(setSelectedWorkstreamAtom, { workspacePath: WORKSPACE, selection: { type: 'session', id } });
+      });
+      act(() => { store.set(sessionListWorkspaceAtom, WORKSPACE); });
+      select('other');
+      expect(listed(store)).toEqual(['a', 'other']);
+      fireEvent.click(await screen.findByRole('button', { name: 'Open workstream Deploy' }));
+      return { store, select };
+    }
+
+    it('shows only the clicked workstream, before and after its session has opened', async () => {
+      const { store, select } = await clickDeploy();
+      expect(listed(store)).toEqual(['a']);
+      select('a');
+      expect(listed(store)).toEqual(['a']);
+    });
+
+    it('shows every session again once a session outside the workstream opens', async () => {
+      const { store, select } = await clickDeploy();
+      select('a');
+      select('other');
+      expect(listed(store)).toEqual(['a', 'other']);
+      select('a');
+      expect(listed(store)).toEqual(['a', 'other']);
+    });
+
+    it('shows every session again when the button is removed', async () => {
+      const { store } = await clickDeploy();
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Open workstream Deploy' }));
+      fireEvent.click(await screen.findByText('Remove from gutter'));
+      await waitFor(() => expect(listed(store)).toEqual(['a', 'other']));
+    });
   });
 });

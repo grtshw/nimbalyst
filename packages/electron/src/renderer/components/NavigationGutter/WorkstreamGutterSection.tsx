@@ -20,7 +20,8 @@ import { useFloatingMenu, virtualElement } from '../../hooks/useFloatingMenu';
 import { generateWorkspaceAccentColor, projectInitials } from '../../../shared/projectAppearance';
 import { selectedWorkstreamAtom, sessionListLoadedWorkspaceAtom } from '../../store/atoms/sessions';
 import { superLoopRegistryAtom } from '../../store/atoms/superLoop';
-import { workstreamStateAtom, worktreeActiveSessionAtom } from '../../store/atoms/workstreamState';
+import { setTreeExpandedForAtom, workstreamStateAtom, worktreeActiveSessionAtom } from '../../store/atoms/workstreamState';
+import { collapsedGroupsAtom, setCollapsedGroupsAtom } from '../../store/atoms/agentMode';
 import { selectSessionActionAtom } from '../../store/actions/sessionHistoryActions';
 import { SESSION_DRAG_TYPE, readSessionDrag } from '../AgenticCoding/useSessionTreeMove';
 import {
@@ -30,6 +31,7 @@ import {
   workstreamGutterButtonsAtom,
   workstreamGutterRegistryAtom,
   workstreamGutterStateAtom,
+  workstreamListScopeAtom,
   type WorkstreamGutterButton,
 } from '../../store/atoms/workstreamGutter';
 import {
@@ -68,11 +70,25 @@ export function WorkstreamGutterSection({ workspacePath, isAgentMode, onOpenAgen
   const reconcile = useSetAtom(reconcileWorkstreamGutterAtom);
   const update = useSetAtom(updateWorkstreamGutterAtom);
   const selectSession = useSetAtom(selectSessionActionAtom);
+  const setListScope = useSetAtom(workstreamListScopeAtom(workspacePath));
+  const setTreeExpanded = useSetAtom(setTreeExpandedForAtom);
 
   useEffect(() => { void load(workspacePath); }, [load, workspacePath]);
   useEffect(() => { reconcile(workspacePath); }, [reconcile, workspacePath, registry, state, loadedWorkspace, superLoops]);
 
-  const selectedKey = isAgentMode && selection ? groupKey(selection.id, registry) : null;
+  const openKey = selection ? groupKey(selection.id, registry) : null;
+  const selectedKey = isAgentMode ? openKey : null;
+
+  // Opening something outside the workstream the list is narrowed to shows
+  // every session again. Compared with the last open one because a click sets
+  // the scope before its session has finished opening.
+  const lastOpenKey = useRef(openKey);
+  useEffect(() => {
+    if (!openKey || openKey === lastOpenKey.current) return;
+    const left = lastOpenKey.current;
+    lastOpenKey.current = openKey;
+    setListScope((scope) => (scope === left ? null : scope));
+  }, [openKey, setListScope]);
 
   const change = useCallback(
     (fn: (saved: WorkstreamGutterState) => WorkstreamGutterState) => update({ workspacePath, update: fn }),
@@ -89,8 +105,14 @@ export function WorkstreamGutterSection({ workspacePath, isAgentMode, onOpenAgen
       ? store.get(worktreeActiveSessionAtom(button.worktreeId))
       : store.get(workstreamStateAtom(button.sessionId)).activeChildId;
     onOpenAgentMode();
+    setListScope(button.key);
+    // Show its sessions, even if it was folded in the full list.
+    setTreeExpanded({ ids: [button.sessionId], expanded: true });
+    const folded = `worktree:${button.worktreeId}`;
+    const collapsed = store.get(collapsedGroupsAtom);
+    if (collapsed.includes(folded)) store.set(setCollapsedGroupsAtom, collapsed.filter((g) => g !== folded));
     void selectSession(live(remembered) ?? button.sessionId);
-  }, [onOpenAgentMode, registry, selectSession, store]);
+  }, [onOpenAgentMode, registry, selectSession, setListScope, setTreeExpanded, store]);
 
   // ── Drag and drop ─────────────────────────────────────────────────────
   const listRef = useRef<HTMLDivElement>(null);
