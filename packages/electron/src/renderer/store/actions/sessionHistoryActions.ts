@@ -53,6 +53,7 @@ import {
   sessionListWorkspaceAtom,
 } from '../atoms/sessions';
 import { openSessionInOwningProject } from './sessionNotificationNavigation';
+import { workstreamListScopeButtonAtom } from '../atoms/workstreamGutter';
 import { activeFileRepoPathAtom } from '../atoms/workspaceRepos';
 import { defaultAgentModelAtom, worktreesFeatureAvailableAtom, alphaFeatureEnabledAtom } from '../atoms/appSettings';
 import {
@@ -126,8 +127,8 @@ export interface CreateNewSessionOptions {
    */
   launchSource?: SessionLaunchSource;
   /**
-   * Create the session inside the selected workstream when the selection is in
-   * one. Only the user's own "new session" commands set this; launches from
+   * Create the session inside the workstream the session list is narrowed to,
+   * else inside the selected workstream when the selection is in one. Only the user's own "new session" commands set this; launches from
    * trackers, PRs or canvases stay at top level.
    */
   intoSelectedWorkstream?: boolean;
@@ -544,10 +545,20 @@ export const createNewSessionActionAtom = atom(
 
 
     try {
+      const scope = options.intoSelectedWorkstream ? get(workstreamListScopeButtonAtom(workspacePath)) : null;
+      if (scope?.worktreeId) {
+        const id = await set(addSessionToWorktreeActionAtom, scope.worktreeId);
+        if (id && options.initialDraft) {
+          set(setSessionDraftInputAtom, { sessionId: id, draftInput: options.initialDraft, workspacePath, persist: true });
+        }
+        return id ?? undefined;
+      }
+
       const sessionId = options.sessionId ?? crypto.randomUUID();
       const provider = resolveProviderFromModel(model);
       // A peer inside the workstream: a parent but no manager, like a moved session.
-      const parentSessionId = options.intoSelectedWorkstream ? selectedWorkstreamContainerId(get, workspacePath) : null;
+      const parentSessionId = scope?.sessionId
+        ?? (options.intoSelectedWorkstream ? selectedWorkstreamContainerId(get, workspacePath) : null);
       const result = await window.electronAPI.invoke('sessions:create', {
         session: {
           id: sessionId,
@@ -808,15 +819,16 @@ export const createWorktreeSessionCoreActionAtom = atom(
  * user-visible notification (the SessionHistory kebab menu can't handle
  * thrown promises).
  */
-export const addSessionToWorktreeActionAtom = atom(null, async (_get, set, worktreeId: string) => {
+export const addSessionToWorktreeActionAtom = atom(null, async (_get, set, worktreeId: string): Promise<string | null> => {
   try {
-    await set(createWorktreeSessionCoreActionAtom, worktreeId);
+    return await set(createWorktreeSessionCoreActionAtom, worktreeId);
   } catch (error) {
     errorNotificationService.showError(
       'Failed to Create Session',
       error instanceof Error ? error.message : 'An unexpected error occurred while adding a session to the worktree.',
       { duration: 5000 },
     );
+    return null;
   }
 });
 

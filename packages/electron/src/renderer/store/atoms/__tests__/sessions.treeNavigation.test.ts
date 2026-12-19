@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { workstreamGutterStateAtom, workstreamListScopeAtom } from '../workstreamGutter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { store } from '@nimbalyst/runtime/store';
 import { activeWorkspacePathAtom } from '../openProjects';
@@ -346,6 +347,33 @@ describe('tree navigation atoms', () => {
     await store.set(selectSessionActionAtom, 'made');
     await store.set(createNewSessionActionAtom, { launchSource: 'tray' });
     expect(invoke.mock.calls.find(([channel]) => channel === 'sessions:create')![1].session.parentSessionId).toBeUndefined();
+  });
+
+  it('puts new sessions in the workstream the session list is narrowed to', async () => {
+    const parent = row('parent', null, { childCount: 1, workspaceId: '/project' });
+    const child = row('child', 'parent', { workspaceId: '/project' });
+    const tree = row('tree', null, { worktreeId: 'w', workspaceId: '/project' });
+    store.set(sessionRegistryAtom, new Map([parent, child, tree].map((r) => [r.id, r])));
+    store.set(workstreamGutterStateAtom('/project'), {
+      pins: [{ sessionId: 'parent' }, { sessionId: 'tree' }], seen: [], seededAt: 0,
+    });
+    const invoke = vi.mocked(window.electronAPI.invoke);
+    invoke.mockImplementation(async (channel: string, payload?: any) =>
+      channel === 'sessions:create' ? { success: true, id: payload.session.id }
+        : channel === 'worktree:get' ? { worktree: { id: 'w' } }
+        : channel === 'sessions:list-children' ? { success: true, children: [] } : { success: true });
+    const create = async () => {
+      invoke.mockClear();
+      await store.set(createNewSessionActionAtom, { intoSelectedWorkstream: true });
+      return invoke.mock.calls.find(([channel]) => channel === 'sessions:create')![1].session;
+    };
+
+    await store.set(selectSessionActionAtom, 'parent');
+    expect((await create()).parentSessionId).toBeUndefined();
+    store.set(workstreamListScopeAtom('/project'), 'session:parent');
+    expect((await create()).parentSessionId).toBe('parent');
+    store.set(workstreamListScopeAtom('/project'), 'worktree:w');
+    expect((await create()).worktreeId).toBe('w');
   });
 
   it('creates a marked workstream row and moves the given sessions into it without a manager', async () => {
