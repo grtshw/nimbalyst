@@ -48,6 +48,8 @@ vi.mock('../../CodexUsageIndicator', () => ({ CodexUsageIndicator: () => null })
 vi.mock('../../GeminiUsageIndicator', () => ({ GeminiUsageIndicator: () => null }));
 vi.mock('../../UnifiedAI/VoiceModeButton', () => ({ VoiceModeButton: () => null }));
 
+import { sessionRegistryAtom } from '../../../store/atoms/sessions';
+import { activeWorkstreamListScopeAtom, workstreamGutterStateAtom, workstreamListScopeAtom } from '../../../store/atoms/workstreamGutter';
 import { NavigationGutter, ORG_MODE_GUTTER_BUTTON_ENABLED } from '../NavigationGutter';
 
 afterEach(() => {
@@ -129,6 +131,41 @@ describe('Org mode gutter item', () => {
     fireEvent.click(screen.getByTestId('org-mode-button'));
     expect(onContentModeChange).toHaveBeenCalledWith('org');
     expect(store.get(selectedOrgIdAtom)).toBe('org-elsewhere');
+  });
+});
+
+describe('Workstream buttons in the gutter', () => {
+  it('sit right after the Agent button, before the other modes', () => {
+    const { container } = render(
+      <Provider store={createStore()}>
+        <NavigationGutter contentMode="agent" onContentModeChange={vi.fn()} workspacePath="/workspace" />
+      </Provider>,
+    );
+    const ids = [...container.querySelectorAll<HTMLElement>('[data-gutter-item]')].map((el) => el.dataset.gutterItem);
+    expect(ids.slice(0, 4)).toEqual(['files', 'agent', 'workstreams', 'tracker']);
+  });
+});
+
+describe('Agent button while the session list is narrowed to a workstream', () => {
+  it('shows every session first, and only then toggles the list', () => {
+    const store = createStore();
+    store.set(sessionRegistryAtom, new Map([['a', {
+      id: 'a', title: 'Deploy', sessionType: 'workstream', workspaceId: '/workspace', createdAt: 1, updatedAt: 1,
+    } as never]]));
+    store.set(workstreamGutterStateAtom('/workspace'), { pins: [{ sessionId: 'a' }], seen: ['session:a'], seededAt: 1 });
+    store.set(workstreamListScopeAtom('/workspace'), 'session:a');
+    expect(store.get(activeWorkstreamListScopeAtom('/workspace'))).toBe('session:a');
+    const onToggle = vi.fn();
+    render(
+      <Provider store={store}>
+        <NavigationGutter contentMode="agent" onContentModeChange={vi.fn()} onToggleAgentCollapsed={onToggle} workspacePath="/workspace" />
+      </Provider>,
+    );
+    fireEvent.click(screen.getByTestId('agent-mode-button'));
+    expect(store.get(activeWorkstreamListScopeAtom('/workspace'))).toBeNull();
+    expect(onToggle).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('agent-mode-button'));
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 });
 

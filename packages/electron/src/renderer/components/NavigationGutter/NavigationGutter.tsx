@@ -1,7 +1,7 @@
 import { track } from '../../analytics/track';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import { MaterialSymbol } from '@nimbalyst/runtime/ui/icons/MaterialSymbol';
 import type { ContentMode } from '../../types/WindowModeTypes';
 import type { SettingsCategory } from '../Settings/SettingsSidebar';
@@ -57,6 +57,7 @@ import {
 import { prRemoteAtom } from '../../store/atoms/pullRequests';
 import { AgentSessionsPopover } from './AgentSessionsPopover';
 import { WorkstreamGutterSection } from './WorkstreamGutterSection';
+import { activeWorkstreamListScopeAtom, workstreamListScopeAtom } from '../../store/atoms/workstreamGutter';
 
 export type NavigationMode = 'planning' | 'coding';
 export type SidebarView = 'files' | 'settings';
@@ -136,6 +137,7 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
   activeExtensionBottomPanel,
   onExtensionBottomPanelChange,
 }) => {
+  const store = useStore();
   const developerMode = useAtomValue(developerModeAtom);
   // While the multi-project rail is visible, app-wide items and the account
   // button render there instead of in this per-project gutter.
@@ -239,6 +241,8 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
     testId: string;
     /** Re-clicking the already-active mode (e.g. toggle sidebar collapse). */
     onReclick?: () => void;
+    /** Switching to this mode from another one. */
+    onActivate?: () => void;
     /** Small glyph badged into the icon's lower-right corner (e.g. "shared with people"). */
     badgeIcon?: string;
     /** Extra decoration (e.g. alpha badge). */
@@ -264,6 +268,7 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
                     toMode: opts.contentMode,
                   });
                 }
+                opts.onActivate?.();
                 onContentModeChange(opts.contentMode);
               }
             }}
@@ -293,6 +298,13 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
         {opts.overlay}
       </div>
     );
+  };
+
+  /** Returns whether the list was narrowed to a workstream. */
+  const showAllSessions = (): boolean => {
+    if (!workspacePath || !store.get(activeWorkstreamListScopeAtom(workspacePath))) return false;
+    store.set(workstreamListScopeAtom(workspacePath), null);
+    return true;
   };
 
   // ── Extension panel render helpers ──────────────────────────────────────
@@ -387,7 +399,9 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
         icon: 'code',
         label: `Agent (${getShortcutDisplay(KeyboardShortcuts.view.agentMode)})`,
         contentMode: 'agent', testId: 'agent-mode-button',
-        onReclick: () => onToggleAgentCollapsed?.(),
+        // The Agent button means every session: it lifts a workstream's hold on the list first.
+        onReclick: () => { if (!showAllSessions()) onToggleAgentCollapsed?.(); },
+        onActivate: showAllSessions,
         overlay: <AgentSessionsPopover onOpenAgentMode={() => onContentModeChange('agent')} />,
       }),
     },
@@ -588,6 +602,13 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
 
   // Render one section: available items, in saved order, minus hidden ones.
   // Each item is wrapped so a right-click targets it in the context menu.
+  // Workstreams belong to the Agent button, so they follow it wherever the user
+  // has put it. With it hidden they follow the last mode.
+  const visibleModes = sortBySavedOrder(modeItems, sectionOrder.modes).filter((it) => !hiddenItems.includes(it.id));
+  const agentIndex = visibleModes.findIndex((it) => it.id === 'agent');
+  const modesToAgent = agentIndex === -1 ? visibleModes : visibleModes.slice(0, agentIndex + 1);
+  const modesAfterAgent = visibleModes.slice(modesToAgent.length);
+
   const renderSection = (items: GutterItem[], section: GutterSection): React.ReactNode => {
     const ordered = sortBySavedOrder(items, sectionOrder[section]);
     const visible = ordered.filter((it) => !hiddenItems.includes(it.id));
@@ -693,12 +714,12 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
         openContextMenu(e);
       }}
     >
-      {/* Navigation Modes (top) */}
+      {/* Navigation Modes (top), down to the Agent button */}
       <div className="nav-section nav-content-modes flex flex-col items-center gap-1 w-full px-1.5 py-1">
-        {renderSection(modeItems, 'modes')}
+        {renderSection(modesToAgent, 'modes')}
       </div>
 
-      {/* Workstreams: one button per workstream, under the modes */}
+      {/* Workstreams: one button per workstream, right under the Agent button they belong to */}
       {workstreamItems.length > 0 && !hiddenItems.includes('workstreams') && (
         <div
           className="nav-section nav-workstreams flex flex-col min-h-0 w-full px-1.5"
@@ -706,6 +727,12 @@ export const NavigationGutter: React.FC<NavigationGutterProps> = ({
           onContextMenu={(e) => openContextMenu(e, 'workstreams')}
         >
           {workstreamItems[0].render()}
+        </div>
+      )}
+
+      {modesAfterAgent.length > 0 && (
+        <div className="nav-section nav-content-modes flex flex-col items-center gap-1 w-full px-1.5 py-1">
+          {renderSection(modesAfterAgent, 'modes')}
         </div>
       )}
 
