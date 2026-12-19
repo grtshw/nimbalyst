@@ -21,7 +21,7 @@ import { generateWorkspaceAccentColor, projectInitials } from '../../../shared/p
 import { selectedWorkstreamAtom, sessionListLoadedWorkspaceAtom } from '../../store/atoms/sessions';
 import { superLoopRegistryAtom } from '../../store/atoms/superLoop';
 import { setTreeExpandedForAtom, workstreamStateAtom, worktreeActiveSessionAtom } from '../../store/atoms/workstreamState';
-import { collapsedGroupsAtom, setCollapsedGroupsAtom } from '../../store/atoms/agentMode';
+import { collapsedGroupsAtom, setCollapsedGroupsAtom, setViewModeAtom, viewModeAtom } from '../../store/atoms/agentMode';
 import { selectSessionActionAtom } from '../../store/actions/sessionHistoryActions';
 import { SESSION_DRAG_TYPE, readSessionDrag } from '../AgenticCoding/useSessionTreeMove';
 import {
@@ -95,7 +95,7 @@ export function WorkstreamGutterSection({ workspacePath, isAgentMode, onOpenAgen
     [update, workspacePath],
   );
 
-  const open = useCallback((button: WorkstreamGutterButton) => {
+  const open = useCallback(async (button: WorkstreamGutterButton) => {
     // The tab last active in this group, if it is still a live session in it.
     const live = (id: string | null | undefined) => {
       const session = id ? registry.get(id) : undefined;
@@ -111,8 +111,11 @@ export function WorkstreamGutterSection({ workspacePath, isAgentMode, onOpenAgen
     const folded = `worktree:${button.worktreeId}`;
     const collapsed = store.get(collapsedGroupsAtom);
     if (collapsed.includes(folded)) store.set(setCollapsedGroupsAtom, collapsed.filter((g) => g !== folded));
-    void selectSession(live(remembered) ?? button.sessionId);
-  }, [onOpenAgentMode, registry, selectSession, setListScope, setTreeExpanded, store]);
+    // Opening a session leaves the kanban board; switching workstream stays on it.
+    const viewMode = store.get(viewModeAtom);
+    await selectSession(live(remembered) ?? button.sessionId);
+    if (isAgentMode && viewMode === 'kanban') store.set(setViewModeAtom, 'kanban');
+  }, [isAgentMode, onOpenAgentMode, registry, selectSession, setListScope, setTreeExpanded, store]);
 
   // ── Drag and drop ─────────────────────────────────────────────────────
   const listRef = useRef<HTMLDivElement>(null);
@@ -192,7 +195,7 @@ export function WorkstreamGutterSection({ workspacePath, isAgentMode, onOpenAgen
           selected={button.key === selectedKey}
           dragging={button.key === dragKey}
           dropBefore={dropBefore === button.sessionId && button.key !== dragKey}
-          onOpen={() => open(button)}
+          onOpen={() => void open(button)}
           onContextMenu={(x, y) => setMenu({ button, x, y })}
           onDragStart={(e) => {
             e.dataTransfer.setData(BUTTON_MIME, button.sessionId);

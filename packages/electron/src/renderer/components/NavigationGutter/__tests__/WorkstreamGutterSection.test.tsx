@@ -6,12 +6,22 @@ import { atom, createStore, Provider as JotaiProvider } from 'jotai';
 import type { SessionMeta } from '@nimbalyst/runtime/ai/adapters/sessionStore';
 import { sessionListLoadedWorkspaceAtom, sessionListWorkspaceAtom, sessionRegistryAtom, setSelectedWorkstreamAtom } from '../../../store/atoms/sessions';
 import { initWorkstreamState, setWorktreeActiveSessionAtom } from '../../../store/atoms/workstreamState';
-import { scopedSessionListRootAtom } from '../../../store/atoms/workstreamGutter';
+import { scopedSessionListRootAtom, workstreamListScopeAtom } from '../../../store/atoms/workstreamGutter';
+import { sessionKanbanTagsAtom, sessionsByPhaseAtom } from '../../../store/atoms/sessionKanban';
+import { activeWorkspacePathAtom } from '../../../store/atoms/openProjects';
+import { setViewModeAtom, viewModeAtom } from '../../../store/atoms/agentMode';
 
 const opened: string[] = [];
-vi.mock('../../../store/actions/sessionHistoryActions', () => ({
-  selectSessionActionAtom: atom(null, (_get, _set, id: string) => { opened.push(id); }),
-}));
+vi.mock('../../../store/actions/sessionHistoryActions', async () => {
+  const agentMode = await import('../../../store/atoms/agentMode');
+  return {
+    selectSessionActionAtom: atom(null, async (_get, set, id: string) => {
+      opened.push(id);
+      // Like the app, which shows the session instead of the board.
+      set(agentMode.setViewModeAtom, 'list');
+    }),
+  };
+});
 vi.mock('@nimbalyst/runtime/ui/icons/MaterialSymbol', () => ({
   MaterialSymbol: ({ icon }: { icon: string }) => <span>{icon}</span>,
 }));
@@ -177,6 +187,32 @@ describe('WorkstreamGutterSection', () => {
       expect(listed(store)).toEqual(['a', 'other']);
       select('a');
       expect(listed(store)).toEqual(['a', 'other']);
+    });
+
+    it('narrows the kanban board to the workstream and stays on it', async () => {
+      const { store } = setup(
+        { pins: [{ sessionId: 'folder' }], seen: ['session:folder'], seededAt: NOW },
+        session('folder', { sessionType: 'workstream', title: 'Comments', childCount: 1 }),
+        session('build', { parentSessionId: 'folder', phase: 'planning', tags: ['spec'], childCount: 1 }),
+        session('review', { parentSessionId: 'build' }),
+        session('other', { phase: 'planning', tags: ['infra'] }),
+      );
+      store.set(sessionListWorkspaceAtom, WORKSPACE);
+      store.set(activeWorkspacePathAtom, WORKSPACE);
+      store.set(setViewModeAtom, 'kanban');
+      const cards = (phase: 'planning' | 'unphased') => store.get(sessionsByPhaseAtom).get(phase)!.map((s) => s.id);
+      expect(cards('planning').sort()).toEqual(['folder', 'other']);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Open workstream Comments' }));
+      expect(cards('planning')).toEqual(['build']);
+      expect(cards('unphased')).toEqual(['review']);
+      expect(store.get(sessionKanbanTagsAtom)).toEqual([{ name: 'spec', count: 1 }]);
+      await act(async () => {});
+      expect(opened).toEqual(['folder']);
+      expect(store.get(viewModeAtom)).toBe('kanban');
+
+      act(() => { store.set(workstreamListScopeAtom(WORKSPACE), null); });
+      expect(cards('planning').sort()).toEqual(['folder', 'other']);
     });
 
     it('shows every session again when the button is removed', async () => {

@@ -13,10 +13,13 @@ import { atom } from 'jotai';
 import { atomFamily } from '../debug/atomFamilyRegistry';
 import type { SessionMeta } from '@nimbalyst/runtime';
 import {
+  sessionListWorkspaceAtom,
   sessionRegistryAtom,
   sessionProcessingAtom,
   sessionHasPendingInteractivePromptAtom,
 } from './sessions';
+import { activeWorkstreamListScopeAtom } from './workstreamGutter';
+import { groupKey } from './workstreamGutterModel';
 
 // ============================================================
 // Types
@@ -132,6 +135,24 @@ export const sessionKanbanFilterAtom = atom<SessionKanbanFilter>({
 /** Key type for the grouped map - includes 'unphased' for sessions without a phase */
 export type SessionPhaseKey = SessionPhase | 'unphased';
 
+/** The workstream the session list is narrowed to, which the board follows; `null` for every session. */
+export const sessionKanbanScopeAtom = atom((get) => {
+  const workspacePath = get(sessionListWorkspaceAtom);
+  return workspacePath ? get(activeWorkstreamListScopeAtom(workspacePath)) : null;
+});
+
+/**
+ * Sessions that get a card: top-level ones, or every session in the workstream
+ * the list is narrowed to. Its folder has no conversation, so it gets no card.
+ */
+const boardSessionsAtom = atom((get): SessionMeta[] => {
+  const registry = get(sessionRegistryAtom);
+  const scope = get(sessionKanbanScopeAtom);
+  const sessions = [...registry.values()];
+  if (!scope) return sessions.filter((meta) => !meta.parentSessionId);
+  return sessions.filter((meta) => meta.sessionType !== 'workstream' && groupKey(meta.id, registry) === scope);
+});
+
 /** Derived: sessions grouped by phase for the kanban board */
 export const sessionsByPhaseAtom = atom((get) => {
   const registry = get(sessionRegistryAtom);
@@ -143,11 +164,11 @@ export const sessionsByPhaseAtom = atom((get) => {
     grouped.set(col.value, []);
   }
 
-  for (const [_id, meta] of registry) {
-    // Only show root sessions (not children of workstreams)
-    if (meta.parentSessionId) continue;
+  const scoped = get(sessionKanbanScopeAtom) !== null;
 
-    const phase = getEffectiveSessionPhase(meta, registry);
+  for (const meta of get(boardSessionsAtom)) {
+    // Children have their own cards in a scoped board, so a parent does not stand in for them.
+    const phase = scoped ? meta.phase : getEffectiveSessionPhase(meta, registry);
 
     // Skip complete if filter says hide
     if (!filter.showComplete && phase === 'complete') continue;
@@ -192,13 +213,11 @@ export const sessionKanbanTotalCountAtom = atom((get) => {
   return total;
 });
 
-/** Derived: all unique tags from root sessions (with counts) */
+/** Derived: all unique tags from the board's sessions (with counts) */
 export const sessionKanbanTagsAtom = atom((get) => {
-  const registry = get(sessionRegistryAtom);
   const tagCounts = new Map<string, number>();
 
-  for (const [_id, meta] of registry) {
-    if (meta.parentSessionId) continue;
+  for (const meta of get(boardSessionsAtom)) {
     if (meta.tags) {
       for (const tag of meta.tags) {
         tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
