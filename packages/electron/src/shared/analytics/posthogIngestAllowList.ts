@@ -383,6 +383,7 @@ export const INTENTIONALLY_DROPPED = [
   'rosetta_warning_dismissed_forever',
   'rosetta_warning_download_clicked',
   'session_exported',
+  'session_group_created',
   'session_list_filter_applied',
   'session_reparented',
   'session_view_mode_switched',
